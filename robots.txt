@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://udaykiranch2.github.io/portfolio/sitemap-index.xml

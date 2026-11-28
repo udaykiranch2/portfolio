@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    rect { fill: #0c0e10; }
+    .t { fill: #f1f3f5; }
+    .d { fill: #5ee0ab; }
+    @media (prefers-color-scheme: light) {
+      rect { fill: #181c20; }
+      .d { fill: #5ee0ab; }
+    }
+  </style>
+  <rect width="32" height="32" rx="7"/>
+  <path class="t" d="M7.5 10.5h2.6v6.7c0 1.5.8 2.3 2 2.3s2-.8 2-2.3v-6.7h2.6v6.9c0 2.9-1.8 4.5-4.6 4.5s-4.6-1.6-4.6-4.5v-6.9Z"/>
+  <circle class="d" cx="22.5" cy="20.2" r="1.9"/>
+</svg>
