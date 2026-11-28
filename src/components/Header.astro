@@ -1,0 +1,55 @@
+---
+import ThemeToggle from './ThemeToggle.astro';
+import { profile } from '@/data/profile';
+import { url, resolveResume } from '@/lib/url';
+import { getPublishedPosts } from '@/lib/content';
+
+const path = Astro.url.pathname;
+const hasWriting = (await getPublishedPosts()).length > 0;
+const resume = resolveResume(profile.resumeUrl);
+
+const items = [
+  { label: 'Projects', href: url('projects'), match: url('projects') },
+  { label: 'Experience', href: url('#experience'), match: null, hideXs: true },
+  ...(hasWriting ? [{ label: 'Writing', href: url('writing'), match: url('writing') }] : []),
+  { label: 'About', href: url('about'), match: url('about') },
+  { label: 'Contact', href: url('#contact'), match: null },
+];
+
+const isCurrent = (match: string | null) => (match ? path === match || path.startsWith(match) : false);
+---
+
+<header class="site-header">
+  <div class="wrap">
+    <a href={url()} class="wordmark" aria-label={`uk. ${profile.name}, home`}>
+      uk<span>.</span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <ul class="nav-list">
+        {
+          items.map((item) => (
+            <li class={'hideXs' in item ? 'nav-hide-xs' : undefined}>
+              <a
+                class="nav-link"
+                href={item.href}
+                aria-current={path === item.match ? 'page' : isCurrent(item.match) ? 'true' : undefined}
+              >
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+        {
+          resume && (
+            <li class="nav-hide-xs">
+              <a class="nav-link" href={resume}>
+                Resume
+              </a>
+            </li>
+          )
+        }
+      </ul>
+      <ThemeToggle />
+    </nav>
+  </div>
+</header>

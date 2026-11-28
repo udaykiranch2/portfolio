@@ -1,0 +1,50 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getPublishedPosts, formatDate, isoDate } from '@/lib/content';
+import { url, asset } from '@/lib/url';
+
+const posts = await getPublishedPosts();
+---
+
+<BaseLayout
+  title="Writing"
+  description="Technical notes on backend and distributed systems."
+  noindex={posts.length === 0}
+>
+  {posts.length > 0 && <link slot="head" rel="alternate" type="application/rss+xml" title="Writing" href={asset('rss.xml')} />}
+  <div class="wrap" style="padding-bottom: var(--space-9)">
+    <header class="page-head">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href={url()}>Home</a></li>
+          <li><span aria-current="page">Writing</span></li>
+        </ol>
+      </nav>
+      <h1 class="page-title">Writing</h1>
+      <p class="page-lede">Technical notes, published only after they’ve been written, checked and reviewed.</p>
+    </header>
+
+    {
+      posts.length > 0 ? (
+        <ul class="post-list measure">
+          {posts.map((post) => (
+            <li>
+              <a href={url(`writing/${post.id}`)}>
+                <span class="post-title">{post.data.title}</span>
+                <time datetime={isoDate(post.data.publishedAt)}>{formatDate(post.data.publishedAt, 'short')}</time>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="empty">
+          <p>
+            <strong>Nothing published yet.</strong> Notes will appear here as the projects produce something worth
+            writing about. Meanwhile, the <a class="link" href={url('projects')}>project case studies</a> cover the
+            designs in detail.
+          </p>
+        </div>
+      )
+    }
+  </div>
+</BaseLayout>

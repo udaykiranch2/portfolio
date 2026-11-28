@@ -1,0 +1,39 @@
+---
+/**
+ * Figure wrapper for SVG diagrams. Every diagram gets a numbered caption
+ * and a text equivalent (ordered steps) that screen-reader and keyboard
+ * users can read without the picture. The frame scrolls horizontally on
+ * small screens rather than shrinking text into illegibility.
+ */
+interface Props {
+  number: number;
+  caption: string;
+  /** Plain-language description of the flow, in order. */
+  steps: string[];
+  id?: string;
+  /** Mark a diagram as a proposal (not built). */
+  proposed?: boolean;
+}
+
+const { number, caption, steps, id, proposed = false } = Astro.props;
+const label = `Figure ${number}: ${caption}`;
+---
+
+<figure class="figure" id={id}>
+  <div class="figure-frame" role="region" aria-label={`${label} (scrollable)`} tabindex="0">
+    <slot />
+  </div>
+  <figcaption>
+    <span class="fig-no">Fig. {number}</span>
+    <span>
+      {caption}
+      {proposed && <> — proposed design, not yet implemented.</>}
+    </span>
+  </figcaption>
+  <details>
+    <summary>Text description of figure {number}</summary>
+    <ol>
+      {steps.map((s) => <li>{s}</li>)}
+    </ol>
+  </details>
+</figure>

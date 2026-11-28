@@ -1,0 +1,66 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import ProjectStatus from '@/components/ProjectStatus.astro';
+import { getProjects, formatDate, isoDate } from '@/lib/content';
+import { url } from '@/lib/url';
+
+const projects = await getProjects();
+const counts = {
+  completed: projects.filter((p) => p.data.status === 'completed').length,
+  inProgress: projects.filter((p) => p.data.status === 'in-progress').length,
+  planned: projects.filter((p) => p.data.status === 'planned').length,
+};
+---
+
+<BaseLayout
+  title="Projects"
+  description="Engineering case studies in durable execution, storage engines and stream processing — with honest status, proposed architecture, test plans and limitations."
+>
+  <div class="wrap">
+    <header class="page-head">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href={url()}>Home</a></li>
+          <li><span aria-current="page">Projects</span></li>
+        </ol>
+      </nav>
+      <h1 class="page-title">Projects</h1>
+      <p class="page-lede">
+        Systems I’m building to understand backend infrastructure from the inside. Status is kept current: a project is
+        only “completed” when its code is public and its claims are backed by tests or measurements.
+      </p>
+      <p class="eyebrow" style="margin-top: var(--space-5)">
+        {counts.completed} completed · {counts.inProgress} in progress · {counts.planned} planned
+      </p>
+    </header>
+
+    <ul class="index-table" style="margin-bottom: var(--space-9)">
+      {
+        projects.map((p) => (
+          <li class="index-row">
+            <div>
+              <h2>
+                <a href={url(`projects/${p.id}`)}>{p.data.title}</a>
+              </h2>
+              <p class="muted" style="font-size: 0.9375rem">
+                {p.data.tagline}
+              </p>
+            </div>
+            <p class="muted">{p.data.summary}</p>
+            <div style="display: grid; gap: var(--space-3); align-content: start; justify-items: start">
+              <ProjectStatus status={p.data.status} />
+              <span class="eyebrow">
+                Updated <time datetime={isoDate(p.data.updatedAt)}>{formatDate(p.data.updatedAt, 'short')}</time>
+              </span>
+              <ul class="tags" aria-label="Core stack">
+                {p.data.stack.core.slice(0, 4).map((s) => (
+                  <li class="tag">{s}</li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</BaseLayout>

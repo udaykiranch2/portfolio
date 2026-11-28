@@ -1,0 +1,46 @@
+---
+import { strengths } from '@/data/profile';
+
+const columns = [
+  {
+    key: 'demonstrated',
+    title: 'Demonstrated in production work',
+    note: 'Used day to day on a hospital information system since 2024.',
+    groups: strengths.demonstrated,
+  },
+  {
+    key: 'learning',
+    title: 'Currently learning',
+    note: 'Studied now and to be applied in the projects above — not yet proven in production.',
+    groups: strengths.learning,
+  },
+] as const;
+---
+
+<div class="strength-cols">
+  {
+    columns.map((col) => (
+      <div class="strength-col">
+        <h3>
+          <span class="legend-dot" data-kind={col.key} aria-hidden="true" />
+          {col.title}
+        </h3>
+        <p>{col.note}</p>
+        <dl class="strength-rows">
+          {col.groups.map((g) => (
+            <div class="strength-row">
+              <dt>{g.area}</dt>
+              <dd>
+                <ul class="tags">
+                  {g.items.map((i) => (
+                    <li class="tag">{i}</li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    ))
+  }
+</div>

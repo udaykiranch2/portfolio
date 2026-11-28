@@ -1,0 +1,124 @@
+---
+import '@/styles/global.css';
+import Header from '@/components/Header.astro';
+import Footer from '@/components/Footer.astro';
+import { profile, experience } from '@/data/profile';
+import { absolute, asset } from '@/lib/url';
+import geistFont from '@/assets/fonts/Geist-Variable.woff2?url';
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** Path relative to base for the social image. */
+  image?: string;
+  imageAlt?: string;
+  type?: 'website' | 'article';
+  /** Extra JSON-LD nodes for this page (merged into the @graph). */
+  jsonLd?: Record<string, unknown>[];
+  noindex?: boolean;
+}
+
+const {
+  title,
+  description = `${profile.name} — software engineer in ${profile.location} working on backend and distributed systems. Experience, engineering case studies and notes.`,
+  image = 'og.png',
+  imageAlt = `${profile.name} — ${profile.statement}`,
+  type = 'website',
+  jsonLd = [],
+  noindex = false,
+} = Astro.props;
+
+const fullTitle = title ? `${title} · ${profile.name}` : `${profile.name} — ${profile.role}`;
+const canonical = absolute(Astro.url.pathname, Astro.site);
+const ogImage = absolute(asset(image), Astro.site);
+const home = absolute(import.meta.env.BASE_URL, Astro.site);
+const current = experience.find((r) => r.end === null);
+
+const graph = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Person',
+      '@id': `${home}#person`,
+      name: profile.name,
+      url: home,
+      jobTitle: current?.title,
+      ...(current ? { worksFor: { '@type': 'Organization', name: current.company } } : {}),
+      address: { '@type': 'PostalAddress', addressLocality: 'Bengaluru', addressCountry: 'IN' },
+      sameAs: [profile.links.github.href, profile.links.linkedin.href, profile.links.x.href],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${home}#website`,
+      url: home,
+      name: profile.name,
+      author: { '@id': `${home}#person` },
+    },
+    ...jsonLd,
+  ],
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      // Apply the theme before first paint (no flash). Stored choice wins,
+      // otherwise follow the operating system.
+      (() => {
+        const root = document.documentElement;
+        const query = window.matchMedia('(prefers-color-scheme: light)');
+        const stored = () => {
+          try {
+            const v = localStorage.getItem('theme');
+            return v === 'light' || v === 'dark' ? v : null;
+          } catch {
+            return null; // storage blocked: fall back to the OS setting
+          }
+        };
+        root.dataset.theme = stored() ?? (query.matches ? 'light' : 'dark');
+        query.addEventListener('change', () => {
+          if (!stored()) root.dataset.theme = query.matches ? 'light' : 'dark';
+        });
+      })();
+    </script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <meta name="author" content={profile.name} />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0c0e10" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafaf8" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href={asset('favicon.svg')} type="image/svg+xml" />
+    <link rel="sitemap" href={asset('sitemap-index.xml')} />
+    <link rel="preload" href={geistFont} as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content={profile.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta property="og:locale" content="en_IN" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <slot name="head" />
+    <script type="application/ld+json" set:html={JSON.stringify(graph)} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>

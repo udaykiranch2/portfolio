@@ -1,0 +1,154 @@
+---
+title: PulseStream
+tagline: Real-time event analytics
+summary: >-
+  A streaming pipeline for synthetic application telemetry — Kafka, Apache Flink and ClickHouse — focused on the
+  hard parts: event time, late and duplicate events, checkpoint recovery and replay.
+status: planned
+updatedAt: 2026-11-29
+order: 3
+diagram: pulsestream
+stack:
+  core: [Java 21, Spring Boot, Apache Kafka, Apache Flink, ClickHouse, Avro, Docker Compose]
+  optional: [MinIO / S3 archive, React dashboard]
+  note: >-
+    Java 21 is the working assumption; the version will be confirmed against the JDK support of the Flink release used,
+    and moved to 25 only if that release supports it.
+problem: >-
+  Events arrive late, out of order and sometimes twice. A dashboard that groups them by arrival time quietly reports
+  wrong numbers. PulseStream is about computing per-window aggregates by when events actually happened, staying
+  correct across restarts and replays, and being explicit about what "correct" means at each boundary.
+constraints:
+  - Synthetic, deterministic data only; no claim of real production traffic.
+  - Runs locally on Docker Compose within a laptop's memory budget.
+  - End-to-end exactly-once is not assumed; each sink's delivery and deduplication semantics are documented.
+goals:
+  - Ingest events through a validating API and acknowledge only after the defined Kafka acknowledgement.
+  - Aggregate tumbling and sliding windows by event time with configurable watermarks and idle-partition handling.
+  - Route excessively late or invalid events to side outputs instead of dropping them silently.
+  - Deduplicate by event ID within a documented time horizon using keyed state.
+  - Recover from failure using checkpoints, and replay archived raw events without duplicating live alerts.
+  - Verify aggregates against an offline reference computation of the same dataset.
+nonGoals:
+  - Running on real customer or production data.
+  - Kubernetes or managed cloud streaming services.
+  - Session windows and machine-learning anomaly detection in the first release.
+architecture:
+  state: proposed
+  summary: >-
+    Producers send events to an ingestion API, which writes them to a Kafka raw-events topic. A Flink job assigns
+    event-time watermarks, maintains keyed deduplication state and computes windowed aggregates, writing results to
+    ClickHouse, alerts to a Kafka topic and late or invalid events to side outputs. Raw events are archived to object
+    storage for replay.
+  components:
+    - name: Event generator
+      role: Deterministic producer with configurable disorder, duplicates and late arrivals for repeatable tests.
+    - name: Ingestion API
+      role: Validates schema, size and timestamps; returns success only after the Kafka acknowledgement.
+    - name: Kafka
+      role: Raw, late, invalid and alert topics. Partitioned by tenant and source.
+    - name: Flink job
+      role: Watermarks, windowed aggregation, keyed dedup state with TTL, checkpointing to durable storage.
+    - name: ClickHouse
+      role: Aggregate rows keyed by a deterministic result ID so re-writes can be deduplicated at query time.
+    - name: Archive and replay
+      role: Partitioned raw-event archive in S3-compatible storage; replays run as a separate job with isolated output.
+decisions:
+  - decision: Event time with watermarks
+    alternative: Processing (arrival) time
+    rationale: Arrival time is simpler but wrong whenever events are delayed — and delay is the normal case for telemetry.
+  - decision: Idempotent results with deterministic IDs
+    alternative: Rely on Flink checkpoints for exactly-once into ClickHouse
+    rationale: Flink's guarantees stop at the sink boundary. ClickHouse merges are eventual, so dedup has to be designed, not assumed.
+  - decision: Side outputs for late events
+    alternative: Drop late events
+    rationale: Dropping them is invisible. A side output makes lateness measurable and lets a correction policy be added later.
+  - decision: Avro with compatibility rules
+    alternative: Schemaless JSON
+    rationale: Makes schema evolution an explicit, testable contract between producers and the stream job.
+milestones:
+  - title: Ingestion
+    scope: Event schema, deterministic generator, validating ingestion API, Kafka topics.
+    acceptance: Valid events accepted, invalid ones rejected with reasons; generator output is reproducible from a seed.
+    status: not-started
+  - title: Event-time windows
+    scope: Watermarks, tumbling and sliding windows, idle partitions.
+    acceptance: Out-of-order fixtures produce exactly the expected window results.
+    status: not-started
+  - title: Late events
+    scope: Allowed lateness, side outputs, documented correction policy.
+    acceptance: Each late-event fixture ends up in the window or side output the policy says it should.
+    status: not-started
+  - title: Checkpointing and dedup
+    scope: Durable checkpoints, restart strategy, keyed dedup state with TTL.
+    acceptance: Killing the job and restarting from a checkpoint produces the same aggregates as an uninterrupted run.
+    status: not-started
+  - title: Replay
+    scope: Raw archive, replay job, versioned or isolated output.
+    acceptance: Backfill reproduces historical aggregates without firing duplicate live alerts.
+    status: not-started
+  - title: Analytics
+    scope: ClickHouse query API, minimal dashboard, load test and documentation.
+    acceptance: Aggregates match the offline reference; benchmark is reproducible.
+    status: not-started
+tests:
+  - name: Out-of-order, duplicate and late-event fixtures with expected window outputs
+    kind: unit
+    status: planned
+  - name: Kill the Flink job mid-stream and restart from checkpoint
+    kind: failure-injection
+    status: planned
+  - name: ClickHouse sink outage and Kafka consumer lag
+    kind: failure-injection
+    status: planned
+  - name: Aggregates compared against an offline reference calculation
+    kind: integration
+    status: planned
+  - name: Sustained throughput and end-to-end latency on a fixed synthetic dataset
+    kind: load
+    status: planned
+evidencePlan:
+  - End-to-end p95/p99 latency and sustained events per second, with the event rate, disorder profile and hardware stated.
+  - Recovery time and correctness after a forced failure, compared with an uninterrupted run.
+  - Duplicate and late-event counts reconciled against the generator's ground truth.
+limitations:
+  - Nothing is implemented yet; no throughput or latency figures exist.
+  - Laptop-scale Docker Compose results won't say much about cluster-scale behaviour.
+  - Deduplication is bounded by the state TTL; duplicates arriving after the horizon will be counted.
+references:
+  - label: Apache Flink documentation
+    url: https://flink.apache.org/
+  - label: Apache Kafka documentation
+    url: https://kafka.apache.org/documentation/
+  - label: ClickHouse documentation
+    url: https://clickhouse.com/docs/
+  - label: Apache Avro
+    url: https://avro.apache.org/
+---
+
+### Event time, not arrival time
+
+Every event carries an `eventTime` set by its producer and an `ingestTime` set by the API. Windows are computed by
+`eventTime`. A watermark is the job's running claim that it has probably seen everything up to time *t*; when the
+watermark passes a window's end, that window fires.
+
+```java
+WatermarkStrategy
+    .<Event>forBoundedOutOfOrderness(Duration.ofSeconds(10))
+    .withTimestampAssigner((event, ts) -> event.eventTime().toEpochMilli())
+    .withIdleness(Duration.ofMinutes(1));
+```
+
+The ten-second bound is a starting assumption to be tuned with the generator's disorder profile, not a measured value.
+
+### What a "correct" aggregate means here
+
+A window result is correct when it matches an offline computation over the same generated dataset, with the same
+lateness policy applied. That definition is narrow on purpose: it can be checked automatically after every change,
+including after a forced crash and restart.
+
+### Where exactly-once stops
+
+Flink's checkpoints make its own state consistent. They don't make ClickHouse writes exactly-once. Each aggregate row
+gets a deterministic ID (tenant, source, metric, window), so a replayed or retried write produces the same row, and
+queries read the latest revision instead of relying on background merges.

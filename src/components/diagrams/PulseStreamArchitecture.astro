@@ -1,0 +1,71 @@
+---
+/* Original diagram: PulseStream proposed streaming pipeline. */
+const id = 'ps-arch';
+---
+
+<svg class="dg" viewBox="0 0 880 380" role="img" aria-labelledby={`${id}-t ${id}-d`}>
+  <title id={`${id}-t`}>PulseStream proposed pipeline</title>
+  <desc id={`${id}-d`}>
+    Synthetic producers send events to an ingestion API, which validates them and writes to a Kafka raw-events topic.
+    Apache Flink consumes the topic, assigns event-time watermarks, aggregates windows and checkpoints its state. Results
+    go to ClickHouse, alerts go to an alert topic, and late or invalid events go to a side output. Raw events are archived
+    to object storage and can be replayed.
+  </desc>
+  <defs>
+    <marker id={`${id}-a`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" class="arrow"></path>
+    </marker>
+    <marker id={`${id}-aa`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" class="arrow-accent"></path>
+    </marker>
+  </defs>
+
+  <rect class="node" x="20" y="146" width="140" height="64" rx="8"></rect>
+  <text class="label" x="90" y="172" text-anchor="middle">Producers</text>
+  <text class="sub" x="90" y="190" text-anchor="middle">synthetic events</text>
+
+  <rect class="node" x="196" y="146" width="150" height="64" rx="8"></rect>
+  <text class="label" x="271" y="172" text-anchor="middle">Ingestion API</text>
+  <text class="sub" x="271" y="190" text-anchor="middle">validate · ack</text>
+
+  <rect class="node-store" x="382" y="146" width="130" height="64" rx="8"></rect>
+  <text class="label" x="447" y="172" text-anchor="middle">Kafka</text>
+  <text class="sub" x="447" y="190" text-anchor="middle">raw events</text>
+
+  <rect class="node-accent" x="548" y="110" width="150" height="136" rx="10"></rect>
+  <text class="label" x="623" y="138" text-anchor="middle">Apache Flink</text>
+  <text class="sub" x="623" y="164" text-anchor="middle">event-time windows</text>
+  <text class="sub" x="623" y="182" text-anchor="middle">watermarks</text>
+  <text class="sub" x="623" y="200" text-anchor="middle">keyed dedup state</text>
+  <text class="sub" x="623" y="218" text-anchor="middle">checkpoints</text>
+
+  <rect class="node" x="734" y="36" width="126" height="56" rx="8"></rect>
+  <text class="label" x="797" y="60" text-anchor="middle">ClickHouse</text>
+  <text class="sub" x="797" y="78" text-anchor="middle">aggregates</text>
+
+  <rect class="node" x="734" y="150" width="126" height="56" rx="8"></rect>
+  <text class="label" x="797" y="174" text-anchor="middle">Alerts</text>
+  <text class="sub" x="797" y="192" text-anchor="middle">topic → consumer</text>
+
+  <rect class="node" x="734" y="264" width="126" height="56" rx="8"></rect>
+  <text class="label" x="797" y="288" text-anchor="middle">Late / invalid</text>
+  <text class="sub" x="797" y="306" text-anchor="middle">side output</text>
+
+  <rect class="node-store" x="382" y="290" width="130" height="60" rx="8"></rect>
+  <text class="label" x="447" y="315" text-anchor="middle">Object storage</text>
+  <text class="sub" x="447" y="333" text-anchor="middle">raw archive</text>
+
+  <path class="edge" d="M160 178 H194" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M346 178 H380" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge-accent" d="M512 178 H546" marker-end={`url(#${id}-aa)`}></path>
+  <path class="edge" d="M447 210 V288" marker-end={`url(#${id}-a)`}></path>
+  <text class="tiny" x="456" y="254">ARCHIVE</text>
+
+  <path class="edge" d="M698 140 H716 V64 H732" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M698 178 H732" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M698 216 H716 V292 H732" marker-end={`url(#${id}-a)`}></path>
+
+  <path class="edge-dashed" d="M512 320 H623 V248" marker-end={`url(#${id}-a)`}></path>
+  <text class="tiny" x="530" y="312">REPLAY</text>
+
+</svg>

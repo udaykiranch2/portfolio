@@ -1,0 +1,43 @@
+---
+import { experience, formatMonth } from '@/data/profile';
+
+interface Props {
+  /** Limit highlights per role (homepage). Omit for all. */
+  limit?: number;
+  headingLevel?: 'h3' | 'h2';
+}
+const { limit, headingLevel = 'h3' } = Astro.props;
+const Heading = headingLevel;
+---
+
+<ol class="grid" style="gap: var(--space-8); list-style: none; padding: 0; margin: 0;">
+  {
+    experience.map((role) => (
+      <li class="role">
+        <p class="role-dates">
+          <time datetime={role.start}>{formatMonth(role.start)}</time>
+          {' — '}
+          {role.end ? <time datetime={role.end}>{formatMonth(role.end)}</time> : 'Present'}
+        </p>
+        <div>
+          <Heading class="role-title">
+            {role.title}
+            {' '}
+            <span class="at">· {role.company}</span>
+          </Heading>
+          <p class="role-summary">{role.summary}</p>
+          <ul class="role-list">
+            {(limit ? role.highlights.slice(0, limit) : role.highlights).map((h) => (
+              <li>{h}</li>
+            ))}
+          </ul>
+          <ul class="tags" aria-label="Technologies used" style="margin-top: var(--space-5)">
+            {role.stack.map((s) => (
+              <li class="tag">{s}</li>
+            ))}
+          </ul>
+        </div>
+      </li>
+    ))
+  }
+</ol>

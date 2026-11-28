@@ -1,0 +1,89 @@
+---
+/* Original diagram: StrataDB proposed single-node write path and storage layout. */
+const id = 'sdb-arch';
+---
+
+<svg class="dg" viewBox="0 0 880 410" role="img" aria-labelledby={`${id}-t ${id}-d`}>
+  <title id={`${id}-t`}>StrataDB proposed architecture</title>
+  <desc id={`${id}-d`}>
+    A client sends length-prefixed binary commands to a Java NIO TCP server, which passes them to a command processor.
+    Writes are appended to the write-ahead log, then applied to the in-memory MemTable. Full MemTables are flushed to
+    immutable SSTables with a sparse index and Bloom filter. A manifest records live files, and background compaction
+    merges SSTables. Raft replication is an optional later stage.
+  </desc>
+  <defs>
+    <marker id={`${id}-a`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" class="arrow"></path>
+    </marker>
+    <marker id={`${id}-aa`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" class="arrow-accent"></path>
+    </marker>
+  </defs>
+
+  <!-- Request path -->
+  <rect class="node" x="20" y="36" width="160" height="60" rx="8"></rect>
+  <text class="label" x="100" y="61" text-anchor="middle">Client / CLI</text>
+  <text class="sub" x="100" y="79" text-anchor="middle">length-prefixed frames</text>
+  <rect class="node" x="220" y="36" width="170" height="60" rx="8"></rect>
+  <text class="label" x="305" y="61" text-anchor="middle">TCP server</text>
+  <text class="sub" x="305" y="79" text-anchor="middle">Java NIO selector</text>
+  <rect class="node" x="430" y="36" width="180" height="60" rx="8"></rect>
+  <text class="label" x="520" y="61" text-anchor="middle">Command processor</text>
+  <text class="sub" x="520" y="79" text-anchor="middle">PUT · GET · DELETE</text>
+  <rect class="group" x="650" y="36" width="210" height="60" rx="8"></rect>
+  <text class="label" x="755" y="61" text-anchor="middle">Raft replication</text>
+  <text class="sub" x="755" y="79" text-anchor="middle">optional · 3 nodes · later</text>
+
+  <path class="edge" d="M180 66 H218" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M390 66 H428" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge-dashed" d="M610 66 H648" marker-end={`url(#${id}-a)`}></path>
+
+  <!-- Storage engine -->
+  <rect class="group" x="20" y="136" width="840" height="256" rx="10"></rect>
+  <text class="tiny" x="844" y="158" text-anchor="end">STORAGE ENGINE · SINGLE NODE</text>
+
+  <rect class="node-accent" x="40" y="186" width="190" height="66" rx="8"></rect>
+  <text class="label" x="135" y="212" text-anchor="middle">Write-ahead log</text>
+  <text class="sub" x="135" y="230" text-anchor="middle">append · CRC · fsync policy</text>
+
+  <rect class="node" x="270" y="186" width="180" height="66" rx="8"></rect>
+  <text class="label" x="360" y="212" text-anchor="middle">MemTable</text>
+  <text class="sub" x="360" y="230" text-anchor="middle">sorted · tombstones</text>
+
+  <!-- SSTable stack -->
+  <rect class="node-store" x="498" y="174" width="180" height="66" rx="8"></rect>
+  <rect class="node-store" x="494" y="180" width="180" height="66" rx="8"></rect>
+  <rect class="node" x="490" y="186" width="180" height="66" rx="8"></rect>
+  <text class="label" x="580" y="212" text-anchor="middle">SSTables</text>
+  <text class="sub" x="580" y="230" text-anchor="middle">immutable · sorted</text>
+
+  <rect class="node" x="710" y="180" width="134" height="34" rx="6"></rect>
+  <text class="sub" x="777" y="201" text-anchor="middle">sparse index</text>
+  <rect class="node" x="710" y="224" width="134" height="34" rx="6"></rect>
+  <text class="sub" x="777" y="245" text-anchor="middle">Bloom filter</text>
+
+  <rect class="node" x="270" y="296" width="180" height="60" rx="8"></rect>
+  <text class="label" x="360" y="321" text-anchor="middle">Manifest</text>
+  <text class="sub" x="360" y="339" text-anchor="middle">live files · sequence</text>
+
+  <rect class="node" x="490" y="296" width="180" height="60" rx="8"></rect>
+  <text class="label" x="580" y="321" text-anchor="middle">Compaction</text>
+  <text class="sub" x="580" y="339" text-anchor="middle">size-tiered · background</text>
+
+  <!-- Write path edges -->
+  <path class="edge-accent" d="M520 96 V116 H135 V184" marker-end={`url(#${id}-aa)`}></path>
+  <text class="tiny accent-text" x="145" y="176">1 APPEND</text>
+  <path class="edge-accent" d="M230 219 H268" marker-end={`url(#${id}-aa)`}></path>
+  <text class="tiny accent-text" x="240" y="210">2</text>
+  <path class="edge" d="M450 219 H488" marker-end={`url(#${id}-a)`}></path>
+  <text class="tiny" x="454" y="210">FLUSH</text>
+  <path class="edge" d="M670 197 H708" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M670 241 H708" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M560 252 V294" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M600 294 V254" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M490 326 H452" marker-end={`url(#${id}-a)`}></path>
+  <text class="tiny" x="456" y="318">PUBLISH</text>
+  <path class="edge-dashed" d="M360 252 V294" marker-end={`url(#${id}-a)`}></path>
+
+  <text class="tiny" x="36" y="380">READ: MEMTABLE, THEN SSTABLES NEWEST-FIRST · BLOOM FILTER SKIPS FILES</text>
+</svg>

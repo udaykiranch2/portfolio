@@ -1,0 +1,481 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import ProjectStatus from '@/components/ProjectStatus.astro';
+import ArticleTOC, { type TocItem } from '@/components/ArticleTOC.astro';
+import ArchitectureDiagram from '@/components/ArchitectureDiagram.astro';
+import Icon from '@/components/Icon.astro';
+import FlowForgeArchitecture from '@/components/diagrams/FlowForgeArchitecture.astro';
+import StrataDbArchitecture from '@/components/diagrams/StrataDbArchitecture.astro';
+import PulseStreamArchitecture from '@/components/diagrams/PulseStreamArchitecture.astro';
+import { formatDate, isoDate, progressLabel, statusLabel, type Project } from '@/lib/content';
+import { profile } from '@/data/profile';
+import { url, absolute } from '@/lib/url';
+
+interface Props {
+  project: Project;
+  prev?: Project | undefined;
+  next?: Project | undefined;
+}
+
+const { project, prev, next } = Astro.props;
+const d = project.data;
+
+const diagrams = {
+  flowforge: {
+    Component: FlowForgeArchitecture,
+    caption: 'FlowForge — how a task moves from submission to completion.',
+    steps: [
+      'A client submits a workflow run to the REST API.',
+      'The orchestrator validates the DAG, marks ready tasks and applies state-machine transitions.',
+      'Each transition and its outbox event are committed in the same PostgreSQL transaction.',
+      'The outbox relay publishes committed events to a Kafka task topic (at-least-once; duplicates possible).',
+      'A worker consumes the event, claims a durable lease with a fencing token and heartbeats while running.',
+      'The worker reports the result with its fencing token; completions with a stale token are rejected.',
+      'The orchestrator records the result and releases any successor tasks whose dependencies are all satisfied.',
+    ],
+  },
+  stratadb: {
+    Component: StrataDbArchitecture,
+    caption: 'StrataDB — request path, write path and on-disk layout.',
+    steps: [
+      'A client sends a length-prefixed binary command to the Java NIO TCP server.',
+      'The command processor validates and decodes it.',
+      'A write is appended to the write-ahead log with a checksum (step 1) and then applied to the MemTable (step 2).',
+      'When the MemTable is full it is flushed to an immutable, sorted SSTable with a sparse index and Bloom filter.',
+      'The manifest records which SSTables are live; compaction merges SSTables in the background and publishes the result to the manifest.',
+      'A read checks the MemTable, then SSTables from newest to oldest, skipping files whose Bloom filter rules the key out.',
+      'Raft replication across three nodes is an optional later stage, shown dashed.',
+    ],
+  },
+  pulsestream: {
+    Component: PulseStreamArchitecture,
+    caption: 'PulseStream — from producers to aggregates, alerts and archive.',
+    steps: [
+      'Synthetic producers send events to the ingestion API, which validates them.',
+      'Valid events are written to a Kafka raw-events topic; the API acknowledges after Kafka does.',
+      'Raw events are also archived to object storage.',
+      'Apache Flink consumes the topic, assigns event-time watermarks, deduplicates by event ID and aggregates windows, checkpointing its state.',
+      'Aggregates are written to ClickHouse; alerts go to an alert topic; late or invalid events go to a side output.',
+      'Archived events can be replayed through the Flink job into isolated output.',
+    ],
+  },
+} as const;
+const diagram = diagrams[d.diagram];
+
+const hasBenchmarks = d.benchmarks.length > 0;
+const toc: TocItem[] = [
+  { id: 'problem', label: 'Problem & constraints' },
+  { id: 'goals', label: 'Goals & non-goals' },
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'design', label: 'Design notes' },
+  ...(d.decisions.length ? [{ id: 'decisions', label: 'Decisions & alternatives' }] : []),
+  { id: 'progress', label: 'Implementation progress' },
+  { id: 'testing', label: 'Correctness & failure testing' },
+  hasBenchmarks ? { id: 'results', label: 'Measured results' } : { id: 'evidence', label: 'Evidence plan' },
+  { id: 'limitations', label: 'Limitations & next steps' },
+  ...(d.references.length ? [{ id: 'references', label: 'References' }] : []),
+];
+const n = (id: string) => String(toc.findIndex((t) => t.id === id) + 1).padStart(2, '0');
+
+const nextMilestone = d.milestones.find((m) => m.status !== 'done');
+const home = absolute(import.meta.env.BASE_URL, Astro.site);
+
+const jsonLd = [
+  {
+    '@type': 'TechArticle',
+    headline: `${d.title} — ${d.tagline}`,
+    description: d.summary,
+    dateModified: isoDate(d.updatedAt),
+    author: { '@id': `${home}#person` },
+    about: d.stack.core.join(', '),
+    url: absolute(Astro.url.pathname, Astro.site),
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: home },
+      { '@type': 'ListItem', position: 2, name: 'Projects', item: absolute(url('projects'), Astro.site) },
+      { '@type': 'ListItem', position: 3, name: d.title, item: absolute(Astro.url.pathname, Astro.site) },
+    ],
+  },
+];
+
+const testKind: Record<string, string> = {
+  unit: 'Unit',
+  integration: 'Integration',
+  'failure-injection': 'Failure injection',
+  property: 'Property',
+  load: 'Load',
+  benchmark: 'Benchmark',
+};
+---
+
+<BaseLayout
+  title={`${d.title} — ${d.tagline}`}
+  description={`${d.summary} Status: ${statusLabel[d.status]}.`}
+  image={`og/${project.id}.png`}
+  imageAlt={`${d.title}: ${d.tagline}`}
+  type="article"
+  jsonLd={jsonLd}
+>
+  <div class="wrap">
+    <header class="page-head">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href={url()}>Home</a></li>
+          <li><a href={url('projects')}>Projects</a></li>
+          <li><span aria-current="page">{d.title}</span></li>
+        </ol>
+      </nav>
+      <div class="project-head">
+        <ProjectStatus status={d.status} />
+        <span class="eyebrow">Updated <time datetime={isoDate(d.updatedAt)}>{formatDate(d.updatedAt)}</time></span>
+      </div>
+      <h1 class="page-title" style="margin-top: var(--space-4)">
+        {d.title}<span class="muted"> — {d.tagline}</span>
+      </h1>
+      <p class="page-lede">{d.summary}</p>
+
+      <dl class="cs-meta">
+        <div>
+          <dt>CORE STACK</dt>
+          <dd>{d.stack.core.join(' · ')}</dd>
+        </div>
+        <div>
+          <dt>OPTIONAL</dt>
+          <dd>{d.stack.optional.length ? d.stack.optional.join(' · ') : '—'}</dd>
+        </div>
+        <div>
+          <dt>CODE</dt>
+          <dd>
+            {
+              d.repo ? (
+                <a class="link" href={d.repo}>
+                  Repository
+                </a>
+              ) : (
+                <span class="muted">No public repository yet</span>
+              )
+            }
+            {
+              d.demo && (
+                <>
+                  {' · '}
+                  <a class="link" href={d.demo}>
+                    Demo
+                  </a>
+                </>
+              )
+            }
+          </dd>
+        </div>
+      </dl>
+
+      {
+        d.status !== 'completed' && (
+          <div class="notice" role="note">
+            <Icon name="info" />
+            <p>
+              {d.status === 'planned' ? (
+                <>
+                  <strong>This is a design, not a finished system.</strong> Implementation hasn’t started. The
+                  architecture is proposed, the tests are planned, and no performance numbers exist yet. The page will
+                  be updated as milestones are completed.
+                </>
+              ) : (
+                <>
+                  <strong>Work in progress.</strong> Only milestones marked “Done” are implemented; everything else on
+                  this page is still planned.
+                </>
+              )}
+            </p>
+          </div>
+        )
+      }
+    </header>
+
+    <div class="cs-layout">
+      <ArticleTOC items={toc} />
+
+      <article class="prose">
+        <section id="problem" aria-labelledby="problem-h">
+          <h2 id="problem-h"><span class="num">{n('problem')}</span>Problem &amp; constraints</h2>
+          <p>{d.problem}</p>
+          {
+            d.constraints.length > 0 && (
+              <>
+                <h3>Constraints</h3>
+                <ul class="plain-list">
+                  {d.constraints.map((c) => (
+                    <li>{c}</li>
+                  ))}
+                </ul>
+              </>
+            )
+          }
+        </section>
+
+        <section id="goals" aria-labelledby="goals-h">
+          <h2 id="goals-h"><span class="num">{n('goals')}</span>Goals &amp; non-goals</h2>
+          <div class="two-col-lists">
+            <div>
+              <h3>Goals</h3>
+              <ul class="plain-list">
+                {d.goals.map((g) => <li>{g}</li>)}
+              </ul>
+            </div>
+            {
+              d.nonGoals.length > 0 && (
+                <div>
+                  <h3>Out of scope</h3>
+                  <ul class="plain-list">
+                    {d.nonGoals.map((g) => (
+                      <li>{g}</li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            }
+          </div>
+        </section>
+
+        <section id="architecture" aria-labelledby="architecture-h">
+          <h2 id="architecture-h">
+            <span class="num">{n('architecture')}</span>
+            {d.architecture.state === 'proposed' ? 'Proposed architecture' : 'Architecture'}
+          </h2>
+          <p>{d.architecture.summary}</p>
+          <ArchitectureDiagram
+            number={1}
+            caption={diagram.caption}
+            steps={[...diagram.steps]}
+            proposed={d.architecture.state === 'proposed'}
+          >
+            <diagram.Component />
+          </ArchitectureDiagram>
+          <h3>Components</h3>
+          <dl class="spec-list">
+            {
+              d.architecture.components.map((c) => (
+                <div>
+                  <dt>{c.name}</dt>
+                  <dd>{c.role}</dd>
+                </div>
+              ))
+            }
+          </dl>
+          {d.stack.note && <p class="muted" style="font-size: 0.9375rem">{d.stack.note}</p>}
+        </section>
+
+        <section id="design" aria-labelledby="design-h">
+          <h2 id="design-h"><span class="num">{n('design')}</span>Design notes</h2>
+          <slot />
+        </section>
+
+        {
+          d.decisions.length > 0 && (
+            <section id="decisions" aria-labelledby="decisions-h">
+              <h2 id="decisions-h">
+                <span class="num">{n('decisions')}</span>Decisions &amp; alternatives
+              </h2>
+              <div class="table-scroll" role="region" aria-label="Decisions table (scrollable)" tabindex="0">
+                <table class="data-table">
+                  <caption>Each decision, what it was weighed against, and why.</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Decision</th>
+                      <th scope="col">Alternative considered</th>
+                      <th scope="col">Rationale</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.decisions.map((row) => (
+                      <tr>
+                        <td>{row.decision}</td>
+                        <td>{row.alternative}</td>
+                        <td>{row.rationale}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )
+        }
+
+        <section id="progress" aria-labelledby="progress-h">
+          <h2 id="progress-h"><span class="num">{n('progress')}</span>Implementation progress</h2>
+          <p>
+            {d.milestones.filter((m) => m.status === 'done').length} of {d.milestones.length} milestones complete.
+            {nextMilestone && <> Next: <strong>{nextMilestone.title}</strong>.</>}
+          </p>
+          <ol class="milestones">
+            {
+              d.milestones.map((m, i) => (
+                <li>
+                  <span class="ms-no">M{i + 1}</span>
+                  <div>
+                    <p class="ms-title">{m.title}</p>
+                    <p class="ms-detail">{m.scope}</p>
+                    <p class="ms-detail">
+                      <b>Done when:</b> {m.acceptance}
+                    </p>
+                  </div>
+                  <span class="pill">{progressLabel[m.status]}</span>
+                </li>
+              ))
+            }
+          </ol>
+        </section>
+
+        <section id="testing" aria-labelledby="testing-h">
+          <h2 id="testing-h"><span class="num">{n('testing')}</span>Correctness &amp; failure testing</h2>
+          <p>
+            {
+              d.tests.some((t) => t.status === 'passing')
+                ? 'Tests marked “Passing” run in CI; the rest are planned.'
+                : 'None of these tests exist yet. They define what the implementation has to survive before any result is claimed.'
+            }
+          </p>
+          <div class="table-scroll" role="region" aria-label="Test plan table (scrollable)" tabindex="0">
+            <table class="data-table">
+              <caption>Test plan</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Scenario</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  d.tests.map((t) => (
+                    <tr>
+                      <td>{t.name}</td>
+                      <td>{testKind[t.kind]}</td>
+                      <td>{t.status === 'passing' ? 'Passing' : t.status === 'written' ? 'Written' : 'Planned'}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {
+          hasBenchmarks ? (
+            <section id="results" aria-labelledby="results-h">
+              <h2 id="results-h">
+                <span class="num">{n('results')}</span>Measured results
+              </h2>
+              <div class="table-scroll" role="region" aria-label="Results table (scrollable)" tabindex="0">
+                <table class="data-table">
+                  <caption>Every number links to its raw output.</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Metric</th>
+                      <th scope="col">Value</th>
+                      <th scope="col">Workload</th>
+                      <th scope="col">Hardware</th>
+                      <th scope="col">Measured</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.benchmarks.map((b) => (
+                      <tr>
+                        <td>{b.metric}</td>
+                        <td>
+                          <a href={b.source}>{b.value}</a>
+                        </td>
+                        <td>{b.workload}</td>
+                        <td>{b.hardware}</td>
+                        <td>
+                          <time datetime={isoDate(b.measuredAt)}>{formatDate(b.measuredAt, 'short')}</time>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : (
+            <section id="evidence" aria-labelledby="evidence-h">
+              <h2 id="evidence-h">
+                <span class="num">{n('evidence')}</span>Evidence plan
+              </h2>
+              <p>
+                No measurements have been taken. When they are, each will be published with its workload, hardware and
+                raw output. Until then, this is what will count as evidence:
+              </p>
+              <ul class="plain-list">
+                {d.evidencePlan.map((e) => (
+                  <li>{e}</li>
+                ))}
+              </ul>
+            </section>
+          )
+        }
+
+        <section id="limitations" aria-labelledby="limitations-h">
+          <h2 id="limitations-h"><span class="num">{n('limitations')}</span>Limitations &amp; next steps</h2>
+          <ul class="plain-list">
+            {d.limitations.map((l) => <li>{l}</li>)}
+          </ul>
+          {
+            nextMilestone && (
+              <p>
+                <strong>Next step:</strong> {nextMilestone.title} — {nextMilestone.scope}
+              </p>
+            )
+          }
+        </section>
+
+        {
+          d.references.length > 0 && (
+            <section id="references" aria-labelledby="references-h">
+              <h2 id="references-h">
+                <span class="num">{n('references')}</span>References
+              </h2>
+              <ul class="plain-list">
+                {d.references.map((r) => (
+                  <li>
+                    <a href={r.url}>{r.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        }
+
+        <nav class="pager" aria-label="More projects">
+          {
+            prev ? (
+              <a href={url(`projects/${prev.id}`)} rel="prev">
+                <span class="dir">← Previous</span>
+                <span class="ttl">{prev.data.title}</span>
+              </a>
+            ) : (
+              <a href={url('projects')}>
+                <span class="dir">← All projects</span>
+                <span class="ttl">Projects</span>
+              </a>
+            )
+          }
+          {
+            next ? (
+              <a href={url(`projects/${next.id}`)} rel="next" class="next">
+                <span class="dir">Next →</span>
+                <span class="ttl">{next.data.title}</span>
+              </a>
+            ) : (
+              <a href={`mailto:${profile.email}`} class="next">
+                <span class="dir">Questions or feedback →</span>
+                <span class="ttl">Email me</span>
+              </a>
+            )
+          }
+        </nav>
+      </article>
+    </div>
+  </div>
+</BaseLayout>

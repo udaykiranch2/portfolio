@@ -1,0 +1,385 @@
+---
+/**
+ * Hero widget: a small interactive terminal. It types `whoami` on load,
+ * then visitors can run commands (help, about, work, skills, projects,
+ * contact, theme, clear) by typing or tapping the command chips.
+ *
+ * Every line it prints comes from verified data (profile.ts and the
+ * project collection) serialised at build time — nothing is invented.
+ * Without JavaScript it shows the static `whoami` output.
+ */
+import { profile, experience, strengths, formatMonth } from '@/data/profile';
+import { getProjects, statusLabel } from '@/lib/content';
+import { url } from '@/lib/url';
+
+const projects = await getProjects();
+const current = experience.find((r) => r.end === null);
+
+const data = {
+  name: profile.name,
+  role: profile.role,
+  location: profile.location,
+  statement: profile.statement,
+  intro: profile.intro,
+  focus: profile.focus,
+  email: profile.email,
+  links: [profile.links.github, profile.links.linkedin],
+  work: current
+    ? {
+        title: current.title,
+        company: current.company.replace(/ Pvt Ltd$/, ''),
+        since: formatMonth(current.start),
+        summary: current.summary,
+      }
+    : null,
+  aboutUrl: url('about'),
+  projectsUrl: url('projects'),
+  contactUrl: url('#contact'),
+  skills: {
+    demonstrated: strengths.demonstrated.map((g) => ({ area: g.area, items: [...g.items] })),
+    learning: strengths.learning.map((g) => ({ area: g.area, items: [...g.items] })),
+  },
+  projects: projects.map((p) => ({
+    id: p.id,
+    title: p.data.title,
+    status: statusLabel[p.data.status],
+    tagline: p.data.tagline,
+    href: url(`projects/${p.id}`),
+  })),
+};
+
+const chips = ['help', 'about', 'skills', 'projects', 'contact'];
+---
+
+<aside class="hero-aside term" aria-labelledby="term-title" data-term>
+  <div class="term-bar">
+    <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h2 class="term-title" id="term-title">uk@portfolio: ~</h2>
+    <span class="term-hint" data-term-hint hidden>interactive</span>
+  </div>
+
+  <div class="term-body" data-term-body>
+    <div class="term-out" data-term-out role="log" aria-live="polite" aria-label="Terminal output">
+      <div class="term-line"><span class="term-ps">$</span> whoami</div>
+      <div class="term-line term-strong">{data.name}</div>
+      <div class="term-line">{data.role} · {data.location}</div>
+      <div class="term-line term-muted">{data.statement}</div>
+    </div>
+
+    <form class="term-form" data-term-form hidden autocomplete="off">
+      <label class="term-ps" for="term-input"><span class="term-user">uk@portfolio</span>:<span class="term-path">~</span>$</label>
+      <input
+        id="term-input"
+        class="term-input"
+        data-term-input
+        type="text"
+        spellcheck="false"
+        autocapitalize="off"
+        enterkeyhint="go"
+        aria-describedby="term-help"
+      />
+    </form>
+  </div>
+
+  <div class="term-chips" data-term-chips hidden>
+    <span class="sr-only" id="term-help">Type a command and press Enter. Try help.</span>
+    {
+      chips.map((c) => (
+        <button type="button" class="term-chip" data-cmd={c}>
+          {c}
+        </button>
+      ))
+    }
+  </div>
+
+  <script type="application/json" data-term-data set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+</aside>
+
+<script>
+  interface Group {
+    area: string;
+    items: string[];
+  }
+  interface TerminalData {
+    name: string;
+    role: string;
+    location: string;
+    statement: string;
+    intro: string;
+    focus: string;
+    email: string;
+    links: { label: string; href: string; handle: string }[];
+    work: { title: string; company: string; since: string; summary: string } | null;
+    aboutUrl: string;
+    projectsUrl: string;
+    contactUrl: string;
+    skills: { demonstrated: Group[]; learning: Group[] };
+    projects: { id: string; title: string; status: string; tagline: string; href: string }[];
+  }
+
+  type Seg = { text: string; cls?: string; href?: string };
+  type Line = Seg[];
+
+  const COMMANDS = ['help', 'whoami', 'about', 'work', 'skills', 'projects', 'contact', 'theme', 'ls', 'clear'];
+
+  function init(root: HTMLElement) {
+    const data = JSON.parse(root.querySelector('[data-term-data]')!.textContent!) as TerminalData;
+    const out = root.querySelector<HTMLElement>('[data-term-out]')!;
+    const body = root.querySelector<HTMLElement>('[data-term-body]')!;
+    const form = root.querySelector<HTMLFormElement>('[data-term-form]')!;
+    const input = root.querySelector<HTMLInputElement>('[data-term-input]')!;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const history: string[] = [];
+    let cursor = 0;
+    let typing: { cancel: () => void } | null = null;
+
+    const s = (text: string, cls?: string, href?: string): Seg => ({ text, ...(cls && { cls }), ...(href && { href }) });
+    const pad = (text: string, n: number) => text + ' '.repeat(Math.max(1, n - text.length));
+
+    function print(lines: Line[]) {
+      const frag = document.createDocumentFragment();
+      for (const line of lines) {
+        const div = document.createElement('div');
+        div.className = 'term-line';
+        if (line.length === 0) div.innerHTML = '&nbsp;';
+        for (const seg of line) {
+          const el = seg.href ? document.createElement('a') : document.createElement('span');
+          if (seg.href && el instanceof HTMLAnchorElement) {
+            el.href = seg.href;
+            if (/^https?:/.test(seg.href)) el.rel = 'me noopener';
+          }
+          if (seg.cls) el.className = seg.cls;
+          el.textContent = seg.text;
+          div.append(el);
+        }
+        frag.append(div);
+      }
+      out.append(frag);
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function echo(cmd: string) {
+      print([[s('$ ', 'term-ps'), s(cmd)]]);
+    }
+
+    function setTheme(next: 'dark' | 'light') {
+      const currentTheme = document.documentElement.dataset['theme'] === 'light' ? 'light' : 'dark';
+      if (currentTheme !== next) document.querySelector<HTMLButtonElement>('[data-theme-toggle]')?.click();
+    }
+
+    const run: Record<string, (args: string[]) => Line[] | void> = {
+      help: () => [
+        [s('Available commands:', 'term-muted')],
+        ...(
+          [
+            ['whoami', 'who I am'],
+            ['about', 'a short introduction'],
+            ['work', 'current role'],
+            ['skills', 'what I use at work, and what I’m learning'],
+            ['projects', 'engineering case studies'],
+            ['contact', 'how to reach me'],
+            ['theme', 'switch theme (dark | light)'],
+            ['clear', 'clear the screen'],
+          ] as const
+        ).map(([c, d]) => [s('  ' + pad(c, 10), 'term-cmd'), s(d, 'term-muted')]),
+        [s('Tip: ↑/↓ for history, Tab to complete.', 'term-muted')],
+      ],
+      whoami: () => [
+        [s(data.name, 'term-strong')],
+        [s(`${data.role} · ${data.location}`)],
+        [s(data.statement, 'term-muted')],
+      ],
+      about: () => [[s(data.intro)], [], [s(data.focus)], [s('→ more on the about page', 'term-link', data.aboutUrl)]],
+      work: () =>
+        data.work
+          ? [
+              [s(data.work.title, 'term-strong'), s(` @ ${data.work.company}`)],
+              [s(`${data.work.since} — present`, 'term-muted')],
+              [s(data.work.summary)],
+              [s('→ full experience', 'term-link', data.aboutUrl)],
+            ]
+          : [[s('No current role listed.', 'term-muted')]],
+      skills: () => [
+        [s('# used at work', 'term-comment')],
+        ...data.skills.demonstrated.map((g) => [s(pad(g.area.toLowerCase(), 12), 'term-cmd'), s(g.items.join(', '))]),
+        [],
+        [s('# currently learning (not yet proven in production)', 'term-comment')],
+        ...data.skills.learning.map((g) => [
+          s(pad(g.area.toLowerCase().split(' ')[0]!, 12), 'term-cmd'),
+          s(g.items.join(', '), 'term-muted'),
+        ]),
+      ],
+      projects: () => [
+        ...data.projects.map((p) => [
+          s(pad(p.id, 13), 'term-link', p.href),
+          s(pad(`[${p.status.toLowerCase()}]`, 14), 'term-status'),
+          s(p.tagline, 'term-muted'),
+        ]),
+        [s('→ all case studies', 'term-link', data.projectsUrl)],
+      ],
+      contact: () => [
+        [s(pad('email', 10), 'term-cmd'), s(data.email, 'term-link', `mailto:${data.email}`)],
+        ...data.links.map((l) => [s(pad(l.label.toLowerCase(), 10), 'term-cmd'), s(l.handle, 'term-link', l.href)]),
+        [s('→ or send a message with the form', 'term-link', data.contactUrl)],
+      ],
+      theme: (args) => {
+        const want = args[0];
+        if (want !== 'dark' && want !== 'light') {
+          const next = document.documentElement.dataset['theme'] === 'light' ? 'dark' : 'light';
+          setTheme(next);
+          return [[s(`Theme set to ${next}.`, 'term-muted')]];
+        }
+        setTheme(want);
+        return [[s(`Theme set to ${want}.`, 'term-muted')]];
+      },
+      ls: () => [[s('about.txt  work.log  skills.md  projects/  contact', 'term-cmd')]],
+      clear: () => {
+        out.replaceChildren();
+      },
+    };
+    const aliases: Record<string, string> = {
+      experience: 'work',
+      '?': 'help',
+      cls: 'clear',
+      'cat about.txt': 'about',
+      'cat work.log': 'work',
+      'cat skills.md': 'skills',
+      'ls projects/': 'projects',
+      'cd projects': 'projects',
+      'cd projects/': 'projects',
+    };
+
+    function execute(raw: string) {
+      const line = raw.trim().replace(/\s+/g, ' ');
+      echo(line);
+      if (!line) return;
+      history.push(line);
+      cursor = history.length;
+
+      const lower = line.toLowerCase();
+      if (lower.startsWith('sudo')) {
+        print([[s('Nice try. No root here — but ', 'term-muted'), s('contact', 'term-link', data.contactUrl), s(' works without it.', 'term-muted')]]);
+        return;
+      }
+      if (lower === 'exit') {
+        print([[s('There’s no exit, only ', 'term-muted'), s('projects', 'term-link', data.projectsUrl), s('.', 'term-muted')]]);
+        return;
+      }
+      const resolved = aliases[lower] ?? lower;
+      const [name, ...args] = resolved.split(' ');
+      const fn = run[name!];
+      if (!fn) {
+        print([[s(`command not found: ${name}`, 'term-error')], [s('Type ', 'term-muted'), s('help', 'term-cmd'), s(' to see what’s available.', 'term-muted')]]);
+        return;
+      }
+      const result = fn(args);
+      if (result) print(result);
+    }
+
+    function typeThenRun(cmd: string, onDone?: () => void) {
+      typing?.cancel();
+      if (reduced) {
+        execute(cmd);
+        onDone?.();
+        return;
+      }
+      const lineEl = document.createElement('div');
+      lineEl.className = 'term-line';
+      lineEl.innerHTML = '<span class="term-ps">$ </span><span></span><span class="term-caret" aria-hidden="true"></span>';
+      const textEl = lineEl.children[1] as HTMLElement;
+      lineEl.setAttribute('aria-hidden', 'true');
+      out.append(lineEl);
+      body.scrollTop = body.scrollHeight;
+      let i = 0;
+      let timer = 0;
+      const finish = () => {
+        window.clearTimeout(timer);
+        lineEl.remove();
+        typing = null;
+        execute(cmd);
+        onDone?.();
+      };
+      const tick = () => {
+        textEl.textContent = cmd.slice(0, ++i);
+        if (i >= cmd.length) timer = window.setTimeout(finish, 260);
+        else timer = window.setTimeout(tick, 55 + Math.random() * 45);
+      };
+      typing = { cancel: finish };
+      timer = window.setTimeout(tick, 120);
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      typing?.cancel();
+      const value = input.value;
+      input.value = '';
+      execute(value);
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowUp' && history.length) {
+        event.preventDefault();
+        cursor = Math.max(0, cursor - 1);
+        input.value = history[cursor] ?? '';
+      } else if (event.key === 'ArrowDown' && history.length) {
+        event.preventDefault();
+        cursor = Math.min(history.length, cursor + 1);
+        input.value = history[cursor] ?? '';
+      } else if (event.key === 'Tab' && input.value.trim()) {
+        const prefix = input.value.trim().toLowerCase();
+        const matches = COMMANDS.filter((c) => c.startsWith(prefix));
+        if (matches.length === 1) {
+          event.preventDefault();
+          input.value = matches[0]! + ' ';
+        } else if (matches.length > 1) {
+          event.preventDefault();
+          echo(input.value);
+          print([[s(matches.join('  '), 'term-cmd')]]);
+        }
+      } else if (event.key === 'l' && event.ctrlKey) {
+        event.preventDefault();
+        out.replaceChildren();
+      } else if (event.key === 'Escape') {
+        input.value = '';
+      }
+    });
+
+    // Clicking empty terminal space focuses the prompt (but not when selecting text or following a link).
+    body.addEventListener('click', (event) => {
+      if ((event.target as Element).closest('a') || window.getSelection()?.toString()) return;
+      input.focus({ preventScroll: true });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach((btn) =>
+      btn.addEventListener('click', () => typeThenRun(btn.dataset['cmd']!)),
+    );
+
+    // Enhance: reveal the prompt and chips, then replay the intro when first visible.
+    form.hidden = false;
+    root.querySelector<HTMLElement>('[data-term-chips]')!.hidden = false;
+    root.querySelector<HTMLElement>('[data-term-hint]')!.hidden = false;
+    out.replaceChildren();
+    const hint = () =>
+      print([[s('Type ', 'term-muted'), s('help', 'term-cmd'), s(' or tap a command below.', 'term-muted')]]);
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      io.disconnect();
+      typeThenRun('whoami', hint);
+    });
+    io.observe(root);
+    // If the visitor gets there first, show the intro instantly so it stays at the top.
+    const skipIntro = () => {
+      io.disconnect();
+      if (!out.hasChildNodes()) {
+        execute('whoami');
+        history.length = 0;
+        cursor = 0;
+        hint();
+      }
+    };
+    input.addEventListener('focus', skipIntro, { once: true });
+    root.querySelector('[data-term-chips]')!.addEventListener('pointerdown', skipIntro, { once: true });
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-term]').forEach(init);
+</script>

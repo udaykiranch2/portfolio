@@ -1,0 +1,60 @@
+---
+import ProjectStatus from './ProjectStatus.astro';
+import ProjectArt from './diagrams/ProjectArt.astro';
+import Icon from './Icon.astro';
+import { url } from '@/lib/url';
+import type { Project } from '@/lib/content';
+
+interface Props {
+  project: Project;
+  index: number;
+  headingLevel?: 'h2' | 'h3';
+}
+const { project, index, headingLevel = 'h3' } = Astro.props;
+const d = project.data;
+const href = url(`projects/${project.id}`);
+const Heading = headingLevel;
+const firstSentence = d.problem.split(/(?<=\.)\s+/)[0] ?? d.problem;
+---
+
+<li>
+  <article class="project-card" aria-labelledby={`card-${project.id}`}>
+    <div class="project-art">
+      <ProjectArt variant={d.diagram} />
+    </div>
+    <div>
+      <div class="project-head">
+        <span class="project-index">{String(index + 1).padStart(2, '0')}</span>
+        <ProjectStatus status={d.status} />
+      </div>
+      <Heading class="project-title" id={`card-${project.id}`}>
+        <a href={href}>{d.title}</a>
+      </Heading>
+      <p class="project-tagline">{d.tagline}</p>
+      <p class="project-summary">{d.summary}</p>
+      <p class="project-problem">
+        <b>PROBLEM</b>
+        {firstSentence}
+      </p>
+      <ul class="tags" aria-label="Stack" style="margin-top: var(--space-4)">
+        {d.stack.core.map((s) => <li class="tag">{s}</li>)}
+      </ul>
+      <div class="project-foot">
+        <span class="arrow-link" aria-hidden="true">
+          Read case study
+          <Icon name="arrow-right" />
+        </span>
+        {
+          d.repo ? (
+            <a class="icon-link" href={d.repo} style="position: relative; z-index: 1">
+              <Icon name="github" />
+              Source
+            </a>
+          ) : (
+            <span class="eyebrow">No public repo yet</span>
+          )
+        }
+      </div>
+    </div>
+  </article>
+</li>

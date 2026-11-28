@@ -1,0 +1,22 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Icon from '@/components/Icon.astro';
+import { url } from '@/lib/url';
+---
+
+<BaseLayout title="Page not found" description="This page doesn’t exist." noindex>
+  <div class="wrap" style="padding-bottom: var(--space-9)">
+    <header class="page-head measure">
+      <p class="eyebrow">404</p>
+      <h1 class="page-title" style="margin-top: var(--space-3)">This page doesn’t exist.</h1>
+      <p class="page-lede">The link may be out of date, or the address mistyped.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href={url()}>
+          Home
+          <Icon name="arrow-right" />
+        </a>
+        <a class="btn" href={url('projects')}>Projects</a>
+      </div>
+    </header>
+  </div>
+</BaseLayout>

@@ -1,0 +1,83 @@
+---
+import Icon from './Icon.astro';
+
+export interface TocItem {
+  id: string;
+  label: string;
+}
+interface Props {
+  items: TocItem[];
+}
+const { items } = Astro.props;
+---
+
+<aside class="toc toc-desktop" aria-labelledby="toc-title-desktop">
+  <p class="toc-title" id="toc-title-desktop">On this page</p>
+  <nav aria-labelledby="toc-title-desktop">
+    <ol>
+      {
+        items.map((item) => (
+          <li>
+            <a href={`#${item.id}`} data-toc-link={item.id}>
+              {item.label}
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </nav>
+</aside>
+
+<details class="toc toc-mobile">
+  <summary>
+    <span>On this page</span>
+    <Icon name="chevron-down" />
+  </summary>
+  <nav aria-label="On this page">
+    <ol>
+      {
+        items.map((item) => (
+          <li>
+            <a href={`#${item.id}`}>{item.label}</a>
+          </li>
+        ))
+      }
+    </ol>
+  </nav>
+</details>
+
+<script>
+  // Highlight the section currently in view (desktop TOC only).
+  const links = new Map<string, HTMLAnchorElement>();
+  document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]').forEach((a) => {
+    links.set(a.dataset.tocLink ?? '', a);
+  });
+
+  const sections = [...links.keys()]
+    .map((id) => document.getElementById(id))
+    .filter((el): el is HTMLElement => el !== null);
+
+  if (sections.length > 0 && 'IntersectionObserver' in window) {
+    const visible = new Set<string>();
+    const update = () => {
+      const current = sections.find((s) => visible.has(s.id))?.id;
+      links.forEach((a, id) => {
+        if (id === current) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      });
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => (e.isIntersecting ? visible.add(e.target.id) : visible.delete(e.target.id)));
+        update();
+      },
+      { rootMargin: '-80px 0px -55% 0px' },
+    );
+    sections.forEach((s) => observer.observe(s));
+  }
+
+  // Close the mobile TOC after choosing a section.
+  document.querySelectorAll<HTMLAnchorElement>('.toc-mobile a').forEach((a) =>
+    a.addEventListener('click', () => a.closest('details')?.removeAttribute('open')),
+  );
+</script>

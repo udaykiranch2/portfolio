@@ -1,0 +1,21 @@
+---
+import { profile } from '@/data/profile';
+import { asset, resolveResume } from '@/lib/url';
+
+const year = new Date().getFullYear();
+const resume = resolveResume(profile.resumeUrl);
+---
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>© {year} {profile.name} · {profile.location}</p>
+    <ul class="footer-links" aria-label="Contact and profiles">
+      <li><a href={`mailto:${profile.email}`}>Email</a></li>
+      <li><a href={profile.links.github.href} rel="me">GitHub</a></li>
+      <li><a href={profile.links.linkedin.href} rel="me">LinkedIn</a></li>
+      <li><a href={profile.links.x.href} rel="me">X</a></li>
+      {resume && <li><a href={resume}>Resume</a></li>}
+      <li><a href={asset('fonts/Geist-OFL-LICENSE.txt')}>Font licence</a></li>
+    </ul>
+  </div>
+</footer>

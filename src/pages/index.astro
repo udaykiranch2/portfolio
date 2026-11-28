@@ -1,0 +1,145 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Hero from '@/components/Hero.astro';
+import Experience from '@/components/Experience.astro';
+import ProjectCard from '@/components/ProjectCard.astro';
+import Strengths from '@/components/Strengths.astro';
+import Icon from '@/components/Icon.astro';
+import ContactForm from '@/components/ContactForm.tsx';
+import { profile, homepageHighlightCount, education } from '@/data/profile';
+import { getProjects, getPublishedPosts, formatDate, isoDate } from '@/lib/content';
+import { url } from '@/lib/url';
+
+const projects = await getProjects();
+const posts = (await getPublishedPosts()).slice(0, 4);
+
+// EmailJS keys are public by design; read at build time and passed to the island.
+const emailjs = {
+  serviceId: import.meta.env.VITE_EMAILJS_SERVICE_ID,
+  templateId: import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
+  publicKey: import.meta.env.VITE_EMAILJS_PUBLIC_KEY,
+};
+
+let section = 0;
+const idx = () => String(++section).padStart(2, '0');
+---
+
+<BaseLayout>
+  <Hero />
+
+  <section id="experience" class="section" aria-labelledby="experience-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">{idx()}</span>
+        <h2 id="experience-title" class="section-title">Experience</h2>
+      </div>
+      <Experience limit={homepageHighlightCount} />
+      <div class="role" style="margin-top: var(--space-6)">
+        <span></span>
+        <div style="display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: center">
+          <a class="arrow-link" href={url('about#experience')}>
+            Full role details
+            <Icon name="arrow-right" />
+          </a>
+          {
+            education[0] && (
+              <span class="eyebrow">
+                {education[0].degree} · {education[0].start}–{education[0].end}
+              </span>
+            )
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="projects" class="section" aria-labelledby="projects-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">{idx()}</span>
+        <h2 id="projects-title" class="section-title">Engineering projects</h2>
+      </div>
+      <p class="section-lede">
+        Three systems I’m building to go deeper into backend infrastructure. Each case study separates what is planned
+        from what is built and measured — right now, all three are at the design stage.
+      </p>
+      <ul class="project-list">
+        {projects.map((p, i) => <ProjectCard project={p} index={i} />)}
+      </ul>
+    </div>
+  </section>
+
+  <section id="strengths" class="section" aria-labelledby="strengths-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">{idx()}</span>
+        <h2 id="strengths-title" class="section-title">Technical strengths</h2>
+      </div>
+      <Strengths />
+    </div>
+  </section>
+
+  {
+    posts.length > 0 && (
+      <section id="writing" class="section" aria-labelledby="writing-title">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="section-index">{idx()}</span>
+            <h2 id="writing-title" class="section-title">
+              Writing
+            </h2>
+          </div>
+          <ul class="post-list measure">
+            {posts.map((post) => (
+              <li>
+                <a href={url(`writing/${post.id}`)}>
+                  <span class="post-title">{post.data.title}</span>
+                  <time datetime={isoDate(post.data.publishedAt)}>{formatDate(post.data.publishedAt, 'short')}</time>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )
+  }
+
+  <section id="contact" class="section" aria-labelledby="contact-title">
+    <div class="wrap contact-grid">
+      <div>
+        <div class="section-head" style="margin-bottom: var(--space-4)">
+          <span class="section-index">{idx()}</span>
+          <h2 id="contact-title" class="section-title">Contact</h2>
+        </div>
+        <p class="muted">
+          Questions about a case study, feedback on a design, or a backend role you think I’d fit — email is the most
+          reliable way to reach me.
+        </p>
+        <ul class="contact-links">
+          <li>
+            <a href={`mailto:${profile.email}`}>
+              <span class="label"><Icon name="mail" />Email</span>
+              <span class="handle">{profile.email}</span>
+            </a>
+          </li>
+          <li>
+            <a href={profile.links.linkedin.href} rel="me">
+              <span class="label"><Icon name="linkedin" />LinkedIn</span>
+              <span class="handle">{profile.links.linkedin.handle}</span>
+            </a>
+          </li>
+          <li>
+            <a href={profile.links.github.href} rel="me">
+              <span class="label"><Icon name="github" />GitHub</span>
+              <span class="handle">{profile.links.github.handle}</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="sr-only">Send a message</h3>
+        <ContactForm client:visible {...emailjs} fallbackEmail={profile.email} />
+      </div>
+    </div>
+  </section>
+</BaseLayout>

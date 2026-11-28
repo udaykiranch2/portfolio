@@ -1,0 +1,59 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import { formatDate, isoDate, readingTime, type Post } from '@/lib/content';
+import { url, absolute } from '@/lib/url';
+
+interface Props {
+  post: Post;
+}
+const { post } = Astro.props;
+const d = post.data;
+const minutes = readingTime(post.body);
+const home = absolute(import.meta.env.BASE_URL, Astro.site);
+---
+
+<BaseLayout
+  title={d.title}
+  description={d.description}
+  type="article"
+  jsonLd={[
+    {
+      '@type': 'BlogPosting',
+      headline: d.title,
+      description: d.description,
+      datePublished: isoDate(d.publishedAt),
+      ...(d.updatedAt ? { dateModified: isoDate(d.updatedAt) } : {}),
+      author: { '@id': `${home}#person` },
+      url: absolute(Astro.url.pathname, Astro.site),
+    },
+  ]}
+>
+  <div class="wrap">
+    <header class="page-head measure">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href={url()}>Home</a></li>
+          <li><a href={url('writing')}>Writing</a></li>
+          <li><span aria-current="page">{d.title}</span></li>
+        </ol>
+      </nav>
+      <h1 class="page-title">{d.title}</h1>
+      <p class="page-lede">{d.description}</p>
+      <p class="eyebrow" style="margin-top: var(--space-5)">
+        <time datetime={isoDate(d.publishedAt)}>{formatDate(d.publishedAt)}</time>
+        {
+          d.updatedAt && (
+            <>
+              {' · updated '}
+              <time datetime={isoDate(d.updatedAt)}>{formatDate(d.updatedAt)}</time>
+            </>
+          )
+        }
+        {' · '}{minutes} min read
+      </p>
+    </header>
+    <article class="prose" style="padding-bottom: var(--space-9)">
+      <slot />
+    </article>
+  </div>
+</BaseLayout>

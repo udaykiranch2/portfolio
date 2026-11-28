@@ -1,0 +1,45 @@
+---
+/* Original diagram: fan-out / fan-in workflow used as FlowForge's first example. */
+const id = 'ff-dag';
+const nodes = [
+  { x: 20, y: 95, title: 'validate-order', sub: 'indegree 0 · ready' },
+  { x: 290, y: 25, title: 'process-payment', sub: 'indegree 1' },
+  { x: 290, y: 165, title: 'reserve-inventory', sub: 'indegree 1' },
+  { x: 560, y: 95, title: 'ship-order', sub: 'indegree 2 · waits for both' },
+];
+---
+
+<svg class="dg" viewBox="0 0 780 250" role="img" aria-labelledby={`${id}-t ${id}-d`}>
+  <title id={`${id}-t`}>Fan-out and fan-in workflow</title>
+  <desc id={`${id}-d`}>
+    validate-order runs first. When it succeeds, process-payment and reserve-inventory become ready and may run in
+    parallel. ship-order becomes ready only after both have succeeded.
+  </desc>
+  <defs>
+    <marker id={`${id}-a`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" class="arrow-accent"></path>
+    </marker>
+  </defs>
+
+  <path class="edge-accent" d="M220 125 C 255 125, 255 55, 288 55" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge-accent" d="M220 125 C 255 125, 255 195, 288 195" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge-accent" d="M490 55 C 525 55, 525 125, 558 125" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge-accent" d="M490 195 C 525 195, 525 125, 558 125" marker-end={`url(#${id}-a)`}></path>
+
+  <text class="tiny" x="236" y="20">FAN-OUT</text>
+  <text class="tiny" x="505" y="20">FAN-IN</text>
+
+  {
+    nodes.map((n, i) => (
+      <g>
+        <rect class={i === 3 ? 'node-accent' : 'node'} x={n.x} y={n.y} width="200" height="60" rx="8" />
+        <text class="label" x={n.x + 100} y={n.y + 26} text-anchor="middle">
+          {n.title}
+        </text>
+        <text class="sub" x={n.x + 100} y={n.y + 44} text-anchor="middle">
+          {n.sub}
+        </text>
+      </g>
+    ))
+  }
+</svg>

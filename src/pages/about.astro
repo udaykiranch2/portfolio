@@ -1,0 +1,131 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Experience from '@/components/Experience.astro';
+import Strengths from '@/components/Strengths.astro';
+import Icon from '@/components/Icon.astro';
+import { profile, education } from '@/data/profile';
+import { url, resolveResume } from '@/lib/url';
+
+const resume = resolveResume(profile.resumeUrl);
+---
+
+<BaseLayout
+  title="About"
+  description={`About ${profile.name}: full stack developer at Mindstack Solutions building healthcare software with Java, Spring Boot and React, now focused on backend and distributed systems.`}
+>
+  <div class="wrap">
+    <header class="page-head">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li><a href={url()}>Home</a></li>
+          <li><span aria-current="page">About</span></li>
+        </ol>
+      </nav>
+      <h1 class="page-title">About</h1>
+      <div class="prose" style="margin-top: var(--space-5)">
+        <p>
+          I’m {profile.name}, a software engineer in {profile.location}. Since July 2024 I’ve worked as a full stack
+          developer at Mindstack Solutions on a hospital information system — the software clinics use to register
+          patients, book appointments, record consultations and bill insurers. Most of my work there is in Java and
+          Spring Boot on the backend, and React with TypeScript on the frontend.
+        </p>
+        <p>
+          Healthcare software taught me to care about the unglamorous parts: validation, access control, audit trails
+          and data models that stay correct as requirements change. It also made me curious about what sits underneath
+          the services I build — how a queue guarantees delivery, how a database survives a crash, how a stream
+          processor handles events that arrive late.
+        </p>
+        <p>
+          That curiosity is what the <a href={url('projects')}>projects</a> on this site are for. They’re planned in the
+          open and will be built in small, tested steps. I’d rather publish a clearly-labelled design than a polished
+          claim I can’t back up.
+        </p>
+      </div>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href={`mailto:${profile.email}`}>
+          <Icon name="mail" />
+          Email me
+        </a>
+        {
+          resume && (
+            <a class="btn" href={resume}>
+              <Icon name="file" />
+              Resume
+            </a>
+          )
+        }
+      </div>
+    </header>
+  </div>
+
+  <section id="experience" class="section" aria-labelledby="experience-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">01</span>
+        <h2 id="experience-title" class="section-title">Experience</h2>
+      </div>
+      <Experience />
+    </div>
+  </section>
+
+  <section id="education" class="section" aria-labelledby="education-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">02</span>
+        <h2 id="education-title" class="section-title">Education</h2>
+      </div>
+      <ol style="list-style: none; padding: 0; margin: 0">
+        {
+          education.map((e) => (
+            <li class="role">
+              <p class="role-dates">
+                <time datetime={e.start}>{e.start}</time> — <time datetime={e.end}>{e.end}</time>
+              </p>
+              <div>
+                <h3 class="role-title">{e.degree}</h3>
+                <p class="role-summary">{e.institution}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section id="principles" class="section" aria-labelledby="principles-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">03</span>
+        <h2 id="principles-title" class="section-title">How I work</h2>
+      </div>
+      <dl class="spec-list measure" style="max-width: var(--measure)">
+        <div>
+          <dt>Correctness first</dt>
+          <dd>Define what “correct” means, write the test that checks it, then make it fast.</dd>
+        </div>
+        <div>
+          <dt>State the failure modes</dt>
+          <dd>Every design lists what happens when a process dies, a message repeats or a disk lies.</dd>
+        </div>
+        <div>
+          <dt>Measure, then claim</dt>
+          <dd>Numbers come with their workload, hardware and raw output — or they aren’t published.</dd>
+        </div>
+        <div>
+          <dt>Boring where possible</dt>
+          <dd>A modular monolith and one database until a measured need says otherwise.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="strengths" class="section" aria-labelledby="strengths-title" style="padding-bottom: var(--space-9)">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-index">04</span>
+        <h2 id="strengths-title" class="section-title">Technical strengths</h2>
+      </div>
+      <Strengths />
+    </div>
+  </section>
+</BaseLayout>
