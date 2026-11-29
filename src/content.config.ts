@@ -61,7 +61,8 @@ const projects = defineCollection({
           }),
         )
         .default([]),
-      /** What would count as proof. Planned, never presented as a result. */
+      ci: z.object({ summary: z.string(), url: z.url() }).optional(),
+      /** Benchmark methodology or planned evidence, without measured results. */
       evidencePlan: z.array(z.string()).default([]),
       benchmarks: z
         .array(

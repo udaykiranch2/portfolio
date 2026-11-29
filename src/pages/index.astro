@@ -60,9 +60,8 @@ const idx = () => String(++section).padStart(2, '0');
         <h2 id="projects-title" class="section-title">Engineering projects</h2>
       </div>
       <p class="section-lede">
-        Three systems I’m building to go deeper into backend infrastructure. Each case study separates what is planned
-        from what is built and measured — FlowForge is in progress with public code and CI tests, while StrataDB and
-        PulseStream are at the design stage.
+        I built three systems to explore backend infrastructure hands-on. FlowForge runs durable workflows, StrataDB
+        stores and recovers data, and PulseStream computes real-time metrics from application telemetry.
       </p>
       <ul class="project-list">
         {projects.map((p, i) => <ProjectCard project={p} index={i} />)}

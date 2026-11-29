@@ -26,9 +26,9 @@ const diagrams = {
     caption: 'FlowForge — how a task moves from submission to completion.',
     steps: [
       'A client submits a workflow run to the REST API.',
-      'The orchestrator validates the DAG, marks ready tasks and applies state-machine transitions.',
-      'Each transition and its outbox event are committed in the same PostgreSQL transaction.',
-      'The outbox relay publishes committed events to a Kafka task topic (at-least-once; duplicates possible).',
+      'The orchestrator validates workflow definitions at registration and applies state transitions for runs.',
+      'The orchestrator commits ready-task transitions and their outbox events in the same PostgreSQL transaction.',
+      'The outbox relay publishes committed events to a Kafka task topic with at-least-once delivery.',
       'A worker consumes the event, claims a durable lease with a fencing token and heartbeats while running.',
       'The worker reports the result with its fencing token; completions with a stale token are rejected.',
       'The orchestrator records the result and releases any successor tasks whose dependencies are all satisfied.',
@@ -44,7 +44,6 @@ const diagrams = {
       'When the MemTable is full it is flushed to an immutable, sorted SSTable with a sparse index and Bloom filter.',
       'The manifest records which SSTables are live; compaction merges SSTables in the background and publishes the result to the manifest.',
       'A read checks the MemTable, then SSTables from newest to oldest, skipping files whose Bloom filter rules the key out.',
-      'Raft replication across three nodes is an optional later stage, shown dashed.',
     ],
   },
   pulsestream: {
@@ -53,16 +52,17 @@ const diagrams = {
     steps: [
       'Synthetic producers send events to the ingestion API, which validates them.',
       'Valid events are written to a Kafka raw-events topic; the API acknowledges after Kafka does.',
-      'Raw events are also archived to object storage.',
+      'The archive consumer stores raw Kafka events and checksummed manifests in SeaweedFS.',
       'Apache Flink consumes the topic, assigns event-time watermarks, deduplicates by event ID and aggregates windows, checkpointing its state.',
-      'Aggregates are written to ClickHouse; alerts go to an alert topic; late or invalid events go to a side output.',
-      'Archived events can be replayed through the Flink job into isolated output.',
+      'ClickHouse stores aggregates and alerts for the analytics API and React dashboard. Kafka topics carry late and invalid events.',
+      'A bounded Flink replay reads a dedicated Kafka topic and writes to a named ClickHouse dataset.',
     ],
   },
 } as const;
 const diagram = diagrams[d.diagram];
 
 const hasBenchmarks = d.benchmarks.length > 0;
+const evidenceLabel = d.status === 'completed' ? 'Benchmark methodology' : 'Evidence plan';
 const toc: TocItem[] = [
   { id: 'problem', label: 'Problem & constraints' },
   { id: 'goals', label: 'Goals & non-goals' },
@@ -71,7 +71,11 @@ const toc: TocItem[] = [
   ...(d.decisions.length ? [{ id: 'decisions', label: 'Decisions & alternatives' }] : []),
   { id: 'progress', label: 'Implementation progress' },
   { id: 'testing', label: 'Correctness & failure testing' },
-  hasBenchmarks ? { id: 'results', label: 'Measured results' } : { id: 'evidence', label: 'Evidence plan' },
+  ...(hasBenchmarks
+    ? [{ id: 'results', label: 'Measured results' }]
+    : d.evidencePlan.length
+      ? [{ id: 'evidence', label: evidenceLabel }]
+      : []),
   { id: 'limitations', label: 'Limitations & next steps' },
   ...(d.references.length ? [{ id: 'references', label: 'References' }] : []),
 ];
@@ -318,7 +322,7 @@ const testKind: Record<string, string> = {
                     <p class="ms-title">{m.title}</p>
                     <p class="ms-detail">{m.scope}</p>
                     <p class="ms-detail">
-                      <b>Done when:</b> {m.acceptance}
+                      <b>Acceptance check</b> · {m.acceptance}
                     </p>
                   </div>
                   <span class="pill">{progressLabel[m.status]}</span>
@@ -330,16 +334,10 @@ const testKind: Record<string, string> = {
 
         <section id="testing" aria-labelledby="testing-h">
           <h2 id="testing-h"><span class="num">{n('testing')}</span>Correctness &amp; failure testing</h2>
-          <p>
-            {
-              d.tests.some((t) => t.status === 'passing')
-                ? 'Tests marked “Passing” run in CI; remaining entries are written or planned.'
-                : 'None of these tests exist yet. They define what the implementation has to survive before any result is claimed.'
-            }
-          </p>
-          <div class="table-scroll" role="region" aria-label="Test plan table (scrollable)" tabindex="0">
+          {d.ci && <p>{d.ci.summary} <a href={d.ci.url}>GitHub Actions run</a></p>}
+          <div class="table-scroll" role="region" aria-label="Test coverage table (scrollable)" tabindex="0">
             <table class="data-table">
-              <caption>Test plan</caption>
+              <caption>Test coverage</caption>
               <thead>
                 <tr>
                   <th scope="col">Scenario</th>
@@ -398,15 +396,11 @@ const testKind: Record<string, string> = {
                 </table>
               </div>
             </section>
-          ) : (
+          ) : d.evidencePlan.length > 0 && (
             <section id="evidence" aria-labelledby="evidence-h">
               <h2 id="evidence-h">
-                <span class="num">{n('evidence')}</span>Evidence plan
+                <span class="num">{n('evidence')}</span>{evidenceLabel}
               </h2>
-              <p>
-                No measurements have been taken. When they are, each will be published with its workload, hardware and
-                raw output. Until then, this is what will count as evidence:
-              </p>
               <ul class="plain-list">
                 {d.evidencePlan.map((e) => (
                   <li>{e}</li>

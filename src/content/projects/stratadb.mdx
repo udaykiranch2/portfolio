@@ -1,165 +1,149 @@
 ---
 title: StrataDB
-tagline: Persistent key-value database
+tagline: Persistent key-value storage engine
 summary: >-
-  A key-value store written from scratch in Core Java — write-ahead log, MemTable, SSTables with sparse indexes and
-  Bloom filters, and compaction — to understand exactly what “durable” means between a write call and the disk.
-status: planned
+  A single-node Java key-value database with a checksummed write-ahead log, a sorted MemTable, immutable SSTables and
+  background compaction. A Java NIO TCP server exposes point reads, writes, deletes and TTL through a CLI and Java SDK.
+status: completed
 updatedAt: 2026-11-29
 order: 2
 diagram: stratadb
+repo: https://github.com/udaykiranch2/stratadb
+demo: https://github.com/udaykiranch2/stratadb#crash-recovery-demo
 stack:
-  core: [Java 25, Java NIO, FileChannel, ByteBuffer, Maven]
-  optional: [Raft replication (three nodes)]
-  note: Testing and profiling with JUnit 5, JMH and Java Flight Recorder. No Spring, RocksDB or Redis underneath — the storage engine is the project.
+  core: [Java 21+, Java NIO, Maven, Docker Compose]
+  optional: [JMH, Java Flight Recorder]
 problem: >-
-  Most backend work treats the database as a black box that “just persists” data. StrataDB opens the box: what has
-  to happen for an acknowledged write to survive a crash, how a log-structured engine trades write speed for read and
-  space amplification, and what can go wrong between a Java buffer, the OS page cache and the disk.
+  A database has to recover values and deletes after a crash, even when it is in the middle of writing a new file.
+  StrataDB explores where a write can be acknowledged and how a storage engine keeps its newest data visible during
+  flush and compaction.
 constraints:
-  - Single node first. Replication is attempted only after local durability has been demonstrated by tests.
-  - Every durability claim is tied to a stated fsync policy; nothing is called durable without one.
-  - The network protocol bounds frame and key/value sizes and treats all input as untrusted.
-  - Benchmarks compare against a simple baseline, not against production databases.
+  - One server process owns each data directory.
+  - The server uses a length-prefixed binary protocol over TCP and defaults to a loopback address.
+  - File publication requires same-directory atomic moves. Power-loss durability depends on filesystem and device flush behavior.
 goals:
-  - Serve PUT, GET and DELETE over a length-prefixed binary TCP protocol built on Java NIO.
-  - Append every write to a checksummed WAL and recover all complete records after a crash, handling torn tails explicitly.
-  - Flush sorted MemTables to immutable SSTables with a sparse index, Bloom filter and footer checksum.
-  - Track live files in a manifest published atomically, then retire WAL segments safely.
-  - Merge SSTables with size-tiered compaction without resurrecting deleted keys.
-  - Measure throughput, latency percentiles, write amplification and recovery time with reproducible workloads.
+  - Serve PUT, GET, DELETE, expiry and storage statistics through the CLI and Java SDK.
+  - Recover complete writes and deletes from a checksummed WAL after process termination.
+  - Use sparse indexes and Bloom filters to limit disk reads for point lookups.
+  - Compact immutable tables while preserving newer values, tombstones and expiry markers.
+  - Measure storage throughput and latency under explicitly documented durability settings.
 nonGoals:
-  - SQL, secondary indexes or range-partitioned sharding.
-  - Distributed transactions.
-  - Strongly consistent follower reads (if Raft is added, reads go through the leader).
-  - Competing with RocksDB, LevelDB or any production engine on performance.
+  - Range scans, SQL and multi-key transactions.
+  - Replication, sharding, server authentication and TLS.
 architecture:
-  state: proposed
+  state: implemented
   summary: >-
-    A classic log-structured merge (LSM) design. Writes are appended to the WAL and then applied to a sorted in-memory
-    MemTable; full MemTables become immutable SSTables on disk. Reads check the MemTable, then SSTables newest-first,
-    using Bloom filters to skip files that cannot contain the key.
+    Writes append to the WAL before updating a sorted MemTable. A flush publishes an immutable SSTable and advances the
+    checksummed manifest before reclaiming the WAL. Point reads check the MemTable and then SSTables from newest to oldest.
   components:
     - name: TCP server
-      role: NIO selector loop; frames carry request ID, op code and bounded lengths. Partial reads and writes are expected, not exceptional.
-    - name: Command processor
-      role: Decodes requests, validates sizes, dispatches to the engine and encodes status codes.
+      role: Uses a Java NIO listener and bounded virtual-thread handlers on blocking socket channels. Frame and I/O limits bound each connection.
+    - name: CLI and Java SDK
+      role: Send binary requests with request IDs and decode responses for point operations, TTL, PING and STATS.
     - name: Write-ahead log
-      role: Records of length, sequence number, op, key, value and CRC. The fsync policy decides when a write is acknowledged.
-    - name: MemTable
-      role: Concurrent sorted map holding the newest versions and tombstones; rotated at a memory threshold.
-    - name: SSTables
-      role: Immutable sorted files with a sparse index, Bloom filter and footer checksum.
+      role: Stores sequenced, CRC32C-checked mutations. SYNC forces each record before acknowledgement, and ASYNC acknowledges after a buffered write.
+    - name: MemTable and SSTables
+      role: Keep recent versions sorted in memory and flush to immutable files with sparse indexes and Bloom filters.
     - name: Manifest and compaction
-      role: Manifest lists live files; background compaction merges them and drops shadowed versions once safe.
+      role: Track live tables and the WAL checkpoint. A background worker merges adjacent tables and publishes the new version.
 decisions:
-  - decision: LSM tree
+  - decision: Log-structured merge tree
     alternative: B-tree with in-place page updates
-    rationale: Sequential appends make the write path and crash recovery easier to reason about, and expose compaction trade-offs worth measuring.
-  - decision: Explicit fsync policies (per-write, batched, none)
-    alternative: Trust the OS page cache
-    rationale: A Java flush only reaches the page cache. Making the policy explicit lets each benchmark state exactly what durability it bought.
-  - decision: Custom binary protocol with length prefixes
-    alternative: HTTP + JSON
-    rationale: TCP has no message boundaries; framing and partial reads are part of what this project is meant to teach.
-  - decision: Size-tiered compaction first
+    rationale: Sequential WAL and flush writes make file publication explicit while exposing read and write amplification.
+  - decision: SYNC and ASYNC durability modes
+    alternative: One implicit acknowledgement policy
+    rationale: Each caller can choose whether acknowledgement waits for the WAL force, and benchmarks can report which boundary they used.
+  - decision: Size-tiered compaction
     alternative: Leveled compaction
-    rationale: Simpler to make correct. Leveled compaction can be compared later, using measured write and space amplification.
-  - decision: Raft only after single-node durability is proven
-    alternative: Build replication from the start
-    rationale: Replicating a store that loses data locally just replicates the bug.
+    rationale: Merging adjacent table groups preserves sequence order and lets readers keep using immutable inputs while the merge runs.
 milestones:
-  - title: In-memory commands
-    scope: GET / PUT / DELETE over a sorted map, CLI client.
-    acceptance: Randomised tests against a reference HashMap pass.
-    status: not-started
+  - title: Binary protocol and clients
+    scope: Bounded TCP frames, Java NIO server, CLI and Java SDK.
+    acceptance: Clients can issue point operations, set TTL and read storage statistics.
+    status: done
   - title: Persistence and recovery
-    scope: TCP framing and limits, WAL with checksums and fsync policies, restart recovery.
-    acceptance: Acknowledged writes survive process termination under the per-write fsync policy.
-    status: not-started
-  - title: LSM storage
-    scope: MemTable rotation, SSTable writer and reader, manifest, sparse index, Bloom filters, compaction.
-    acceptance: Flush, restart and compaction preserve the latest values and deletes; no tombstone resurrection.
-    status: not-started
-  - title: Concurrency
-    scope: Concurrent readers and writers, snapshot reads during flush and compaction, safe file retirement.
-    acceptance: Concurrent workload tests pass against a linearisable reference model.
-    status: not-started
-  - title: Benchmarks
-    scope: JMH microbenchmarks and end-to-end workloads (read-heavy, write-heavy, mixed), profiled with JFR.
-    acceptance: Reproducible numbers with hardware, JDK, heap flags, dataset and fsync policy recorded.
-    status: not-started
-  - title: Replication (optional)
-    scope: Raft leader election, log replication, majority commit, partition and rejoin tests.
-    acceptance: Committed writes survive leader failure; a minority partition cannot commit.
-    status: not-started
+    scope: Checksummed WAL, SYNC and ASYNC write acknowledgement and restart recovery.
+    acceptance: The process-termination test recovers acknowledged SYNC mutations and deletes.
+    status: done
+  - title: LSM storage and compaction
+    scope: MemTable flush, immutable SSTables, indexes, Bloom filters and manifest publication.
+    acceptance: Reads retain the latest values and deletes across flush, compaction and restart.
+    status: done
+  - title: Concurrency and measurement
+    scope: Concurrent TCP workloads, process-crash tests and native and JMH benchmark tooling.
+    acceptance: CI exercises concurrent I/O and crash recovery. The repository includes raw native benchmark output.
+    status: done
 tests:
-  - name: Randomised operations compared with an in-memory reference model
+  - name: Randomized operations against a reference map across flush, compaction and restart
     kind: property
-    status: planned
-  - name: Truncated and corrupted WAL tails are detected and skipped safely
+    status: passing
+  - name: Incomplete WAL tails are truncated and corrupt complete records are rejected
     kind: failure-injection
-    status: planned
-  - name: Process killed during flush and during compaction, then restarted
+    status: passing
+  - name: Process halts around SSTable and manifest publication
     kind: failure-injection
-    status: planned
-  - name: Partial and malformed TCP frames
+    status: passing
+  - name: Partial and malformed TCP frames, I/O deadlines and concurrent reads and writes
     kind: integration
-    status: planned
-  - name: Deletes never reappear after compaction
-    kind: property
-    status: planned
-  - name: Throughput, latency percentiles and write amplification per workload
-    kind: benchmark
-    status: planned
-evidencePlan:
-  - Restart tests that kill the process at chosen points and verify every acknowledged write.
-  - Throughput and p50/p99 latency for read-heavy, write-heavy and mixed workloads, each with its fsync policy.
-  - Write amplification and recovery time, with the dataset size and hardware they were measured on.
+    status: passing
+  - name: Tombstone and expiry behavior across compaction
+    kind: integration
+    status: passing
+ci:
+  summary: Maven verification passed on Linux and Windows. The Linux job also checked the JMH package and started the Compose server for a TCP smoke test.
+  url: https://github.com/udaykiranch2/stratadb/actions/runs/46228375867
+benchmarks:
+  - metric: Throughput / p99 latency
+    value: 5,409 ops/s · 0.80 ms
+    workload: SYNC, 95% reads, 5,000 ops
+    hardware: Windows 11 · Ryzen 7 7435HS · NVMe · Liberica JDK 25
+    measuredAt: 2026-11-29
+    source: https://github.com/udaykiranch2/stratadb/blob/a64d940260c5e87780e28a38d208910dba665c6a/benchmarks/results/windows-native.csv#L8
+  - metric: Throughput / p99 latency
+    value: 1,780 ops/s · 1.14 ms
+    workload: SYNC, 50% reads, 5,000 ops
+    hardware: Windows 11 · Ryzen 7 7435HS · NVMe · Liberica JDK 25
+    measuredAt: 2026-11-29
+    source: https://github.com/udaykiranch2/stratadb/blob/a64d940260c5e87780e28a38d208910dba665c6a/benchmarks/results/windows-native.csv#L9
+  - metric: Throughput / p99 latency
+    value: 1,022 ops/s · 1.65 ms
+    workload: SYNC, 5% reads, 5,000 ops
+    hardware: Windows 11 · Ryzen 7 7435HS · NVMe · Liberica JDK 25
+    measuredAt: 2026-11-29
+    source: https://github.com/udaykiranch2/stratadb/blob/a64d940260c5e87780e28a38d208910dba665c6a/benchmarks/results/windows-native.csv#L10
+  - metric: Throughput / p99 latency
+    value: 8,115 ops/s · 0.34 ms
+    workload: ASYNC, 50% reads, 5,000 ops
+    hardware: Windows 11 · Ryzen 7 7435HS · NVMe · Liberica JDK 25
+    measuredAt: 2026-11-29
+    source: https://github.com/udaykiranch2/stratadb/blob/a64d940260c5e87780e28a38d208910dba665c6a/benchmarks/results/windows-native.csv#L6
 limitations:
-  - Nothing is implemented yet; this page describes a design and how it will be tested.
-  - Durability depends on the filesystem honouring fsync and on atomic rename; both will be documented, not assumed.
-  - No range scans, TTL or multi-key transactions in the first release.
-  - Passing tests are evidence, not proof; replication in particular can't be called correct just because the tests pass.
+  - The benchmark sample measures the embedded engine on one host and excludes TCP, using a single caller, 2,048 keys, 128-byte values and 1,000 warmup reads.
+  - ASYNC can lose acknowledged writes on OS or power failure. The Windows tests demonstrate process-crash recovery.
+  - MemTable flush runs on the write path. A write that triggers a flush waits for file publication.
 references:
-  - label: LevelDB
-    url: https://github.com/google/leveldb
-  - label: The Raft consensus algorithm
-    url: https://raft.github.io/
-  - label: MIT 6.5840 Distributed Systems
-    url: https://pdos.csail.mit.edu/6.824/
-  - label: CMU 15-445 Database Systems
-    url: https://15445.courses.cs.cmu.edu/
+  - label: Storage design and durability guarantees
+    url: https://github.com/udaykiranch2/stratadb/blob/main/docs/design.md
+  - label: TCP wire protocol
+    url: https://github.com/udaykiranch2/stratadb/blob/main/docs/protocol.md
+  - label: Benchmark methodology and recorded sample
+    url: https://github.com/udaykiranch2/stratadb/tree/main/benchmarks
 ---
 
-### WAL record format
+### Write acknowledgement and restart
 
-Each record is self-describing so recovery can tell a complete record from a torn one. Recovery reads records in order
-and stops at the first record whose length runs past the end of the file or whose checksum doesn't match.
+A mutation gets a sequence number and a CRC32C-checked WAL record before the in-memory version changes. In SYNC mode the
+engine calls `FileChannel.force(true)` before acknowledging the mutation. In ASYNC mode it acknowledges after the
+append reaches OS buffers.
 
-```text
-┌──────────┬──────────┬────┬─────────┬───────────┬─────┬───────┬────────┐
-│ length   │ sequence │ op │ key len │ value len │ key │ value │ CRC32C │
-│ u32      │ u64      │ u8 │ u32     │ u32       │ …   │ …     │ u32    │
-└──────────┴──────────┴────┴─────────┴───────────┴─────┴───────┴────────┘
-```
+Startup replays records newer than the manifest checkpoint. Recovery truncates a physically incomplete final record.
+A complete record with a bad checksum, an invalid length or a sequence gap fails startup so corruption is visible.
 
-### What “durable” will mean
+### Flush, reads and compaction
 
-`FileChannel.write` hands bytes to the operating system; `FileChannel.force` asks it to put them on stable storage.
-StrataDB will acknowledge a write only after the boundary its fsync policy promises:
+A flush writes and forces a temporary SSTable, publishes it by atomic rename, then publishes a new manifest before
+reclaiming the WAL. The manifest checkpoint lets restart skip records already accounted for in the new table.
 
-| Policy | Acknowledged after | Can lose on power failure |
-|---|---|---|
-| `always` | `force()` on every write | Nothing that was acknowledged |
-| `batch` | `force()` for a group of writes | Nothing acknowledged; latency rises with batch size |
-| `none` | write to the page cache | Recent acknowledged writes |
-
-The benchmark report will name the policy used for every number, because the difference between `always` and
-`none` is expected to dominate everything else.
-
-### Reads and deletes
-
-A delete writes a tombstone instead of removing data. Reads return the newest version they find, so a tombstone in
-the MemTable hides an older value in an SSTable. Compaction may drop a tombstone only when no older file could still
-contain the key; dropping it earlier would bring the deleted value back.
+Reads check the MemTable first and use Bloom filters and sparse indexes to narrow SSTable lookups. An expired value or
+tombstone ends the lookup for that key. Compaction can drop a tombstone when its input includes the oldest table, which
+prevents a delete from exposing a value in an older file.
