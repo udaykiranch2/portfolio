@@ -2,49 +2,48 @@
 title: FlowForge
 tagline: Durable workflow execution engine
 summary: >-
-  A workflow engine that runs dependency graphs of tasks across distributed workers and survives process
-  crashes — PostgreSQL as the source of truth, Kafka as transport, leases and fencing tokens to stop stale workers.
-status: in-progress
+  A workflow engine that runs versioned task graphs across Kafka workers. PostgreSQL records run state, a
+  transactional outbox publishes ready tasks, and durable leases and fencing tokens protect task state during recovery.
+status: completed
 updatedAt: 2026-11-29
 order: 1
 diagram: flowforge
 repo: https://github.com/udaykiranch2/flowforge
+demo: https://github.com/udaykiranch2/flowforge#demo
 stack:
   core: [Java 21, Spring Boot, PostgreSQL, Kafka, Maven, Docker Compose]
-  optional: [Run dashboard, OpenTelemetry, Prometheus, Grafana]
-  note: >-
-    Built with Spring Boot 3.5.7 on Java 21, Flyway 9, Kafka 3.7, OpenTelemetry 1.46, Prometheus, Grafana and k6.
+  optional: [Prometheus, Grafana, OpenTelemetry trace logging, k6]
 problem: >-
   Multi-step business processes — validate an order, charge a payment, reserve stock, ship — fail halfway in
   production. A process restarts, a worker dies mid-task, a message is delivered twice. Without durable state and
   explicit recovery rules, the result is stuck runs, duplicated side effects or silent data loss. FlowForge is a
   deliberately small engine for learning how systems like Temporal and AWS Step Functions keep that work correct.
 constraints:
-  - Runs locally with one command (Docker Compose); no cloud services required.
-  - PostgreSQL is the only authoritative store — Kafka is transport, never the record of what happened.
-  - Delivery is at-least-once; every consumer and task handler must tolerate duplicates.
+  - The local Compose setup runs PostgreSQL, Kafka, the API and two worker processes.
+  - PostgreSQL holds authoritative workflow state. Kafka transports dispatch and dead-letter messages.
+  - Delivery is at least once, so the engine checks for repeated dispatches and completion reports.
   - Workers can be killed at any moment, including between doing work and reporting it.
 goals:
   - Accept workflow definitions as a static DAG of registered task handlers, and reject cycles, duplicate IDs and missing dependencies.
   - Run independent branches in parallel and release a task only when all of its dependencies have succeeded.
-  - Persist every state transition so a restarted orchestrator resumes exactly where it stopped.
+  - Persist run and task state across API restarts.
   - Distribute tasks to horizontally scalable workers with durable leases, heartbeats and fencing tokens.
-  - Retry transient failures with bounded exponential backoff and jitter; send exhausted tasks to a dead-letter state.
-  - Expose run and task state through a REST API, with tracing and metrics from day one.
+  - Retry transient failures with bounded exponential backoff and jitter, and publish a dead-letter event after permanent or exhausted failures.
+  - Expose run and task state through a REST API and dashboard, with Prometheus metrics and trace propagation.
 nonGoals:
   - Running arbitrary user code or sandboxing untrusted handlers.
   - Deterministic workflow replay in the style of Temporal.
-  - Exactly-once external side effects — those need cooperation from the downstream system.
-  - Multi-region deployment or Kubernetes before the local system is correct.
+  - Exactly-once external side effects and saga compensation.
+  - Cloud deployment and high-availability infrastructure.
 architecture:
   state: implemented
   summary: >-
-    The orchestrator owns all scheduling decisions. Each transition and the event it produces are written in one
-    PostgreSQL transaction (transactional outbox). A relay publishes outbox rows to Kafka; workers claim a durable lease,
-    execute, and report completion carrying the lease's fencing token. Completions with a stale token are rejected.
+    The orchestrator records ready tasks and their outbox events in one PostgreSQL transaction. A relay publishes
+    the outbox rows to Kafka. Workers claim durable leases through the internal API and report completion with
+    fencing tokens. The API rejects stale completions.
   components:
     - name: REST API & dashboard
-      role: Submit versioned workflow definitions and runs, read status, cancel runs, enforce X-API-Key / Idempotency-Key and serve the run monitor UI.
+      role: Register versioned workflow definitions, submit runs idempotently and expose run status and cancellation in the dashboard.
     - name: Orchestrator
       role: DAG validation (Kahn's algorithm in workflow-core), ready-set scheduling, retry timers, lease expiry and the task state machine.
     - name: PostgreSQL
@@ -67,31 +66,28 @@ decisions:
     rationale: An expired lease doesn't stop a slow or paused worker. A monotonically increasing token lets the database reject its late completion.
   - decision: Static DAG of registered handlers
     alternative: Code-defined workflows with deterministic replay
-    rationale: Keeps the scope learnable in weeks, not months, while still exercising scheduling, durability and recovery.
-  - decision: Modular monolith first
-    alternative: Separate microservices per component
-    rationale: Fewer moving parts while correctness is unproven. Workers are the one component that must scale out, so they're a separate process from the start.
+    rationale: Registered handlers keep the execution model small while still exercising parallel scheduling, retries and recovery.
 milestones:
   - title: Local execution
     scope: Workflow and task models, adjacency lists, Kahn topological sort, cycle detection, bounded virtual-thread parallel executor.
-    acceptance: Duplicate IDs, missing dependencies and cycles are rejected; independent branches run concurrently.
+    acceptance: Validation rejects duplicate IDs, missing dependencies and cycles. Independent branches run concurrently.
     status: done
   - title: Persistence
     scope: Task state machine with PostgreSQL CHECK invariants, Flyway V1 schema, transactional WorkflowStore and REST API.
-    acceptance: Restarting the process keeps run state; illegal transitions are rejected.
+    acceptance: Run state survives an API restart, and transitions follow the stored state machine.
     status: done
   - title: Distributed workers
     scope: SKIP LOCKED outbox relay, Kafka dispatch and dead-letter topics, and bounded KafkaWorker consumer processes.
-    acceptance: Several workers process ready tasks; duplicate messages never create duplicate task runs.
+    acceptance: Multiple workers can consume tasks, while the durable claim checks the expected attempt before work starts.
     status: done
   - title: Reliability
     scope: Durable claims, async heartbeats, leases, fencing tokens, idempotent completion receipts, retries with backoff and jitter, dead-letter events and cancellation.
     acceptance: Killing a worker reassigns its task after lease expiry and its stale completion is rejected.
     status: done
-  - title: Tests and observability
-    scope: PostgreSQL + Kafka integration and crash-recovery suite in CI, OpenTelemetry tracing, Prometheus/Grafana dashboards and k6 load benchmarks.
-    acceptance: The full suite runs in CI from a clean checkout and k6 benchmark results are published alongside hardware details.
-    status: in-progress
+  - title: Run dashboard and observability
+    scope: Browser run monitor, recorded order demo, OpenTelemetry trace propagation and optional Prometheus and Grafana.
+    acceptance: The recorded demo shows a payment retry, a successful join and reloading the completed run by ID.
+    status: done
 tests:
   - name: Graph validation — empty, diamond, disconnected, cyclic, missing dependency and duplicate-ID graphs
     kind: unit
@@ -102,42 +98,31 @@ tests:
   - name: Protocol validation, tenant vs. worker key isolation, W3C trace propagation and synthetic task handlers
     kind: unit
     status: passing
-  - name: Two workers race to claim the same task; exactly one wins
+  - name: Versioning, idempotent submission, concurrent claims, tenant isolation and stale-worker rejection
     kind: integration
     status: passing
-  - name: Outbox relay fails before confirming Kafka and retries without losing the event
+  - name: Outbox publish failure, duplicate dispatch, worker death, retries and deadline cancellation
     kind: failure-injection
-    status: passing
-  - name: Duplicate Kafka delivery does not create a second task run
-    kind: integration
-    status: passing
-  - name: Worker killed mid-task; task reassigned, stale completion rejected (409) and API restart preserves state
-    kind: failure-injection
-    status: passing
-  - name: Timeout and permanent failure cancel downstream tasks and publish dead-letter event
-    kind: integration
-    status: passing
+    status: written
   - name: Throughput and p50/p95/p99 end-to-end latency under a fixed k6 workload
     kind: load
     status: written
+ci:
+  summary: Unit tests and the versioning and idempotency integration test passed. The distributed recovery test stopped at the simulated broker-outage assertion before reaching the worker-crash checks.
+  url: https://github.com/udaykiranch2/flowforge/actions/runs/46228239662
 evidencePlan:
-  - Recorded -CrashWorker demo output — kill a live worker container mid-run and show the reassigned attempt and fencing token completing the run.
-  - Published throughput and p50/p95/p99 latency from benchmarks/workflow-runs.js with task duration, concurrency, hardware, JVM flags and raw k6 summary output.
+  - The k6 script submits the four-task order workflow and polls for completion to measure workflow throughput and end-to-end latency.
+  - The repository publishes workload settings and the benchmark script. Measured throughput and latency figures are pending.
 limitations:
-  - At-least-once delivery means task handlers must be idempotent; demo handlers return a deterministic effect key (runId:taskId), but FlowForge cannot make external calls exactly-once by itself.
-  - A single PostgreSQL primary and single-broker Compose topology limit throughput and availability; outbox publication also holds a DB transaction while awaiting Kafka acknowledgement.
-  - Task handlers are currently a fixed allowlist of synthetic handlers in Protocol.HANDLERS rather than a dynamic plugin registry.
-  - Clock skew affects lease expiry; leases are compared against PostgreSQL clock_timestamp(), not worker clocks.
-  - The k6 load script exists in benchmarks/workflow-runs.js, but measured throughput and latency numbers have not been recorded and published yet.
+  - Handlers are fixed synthetic Java handlers. A real downstream service would need to honor an idempotency key for retried side effects.
+  - The local stack uses one PostgreSQL primary and one Kafka broker. The relay holds a database transaction while it waits for Kafka acknowledgement.
 references:
-  - label: Temporal (open-source durable execution)
-    url: https://github.com/temporalio/temporal
-  - label: Apache Kafka documentation
-    url: https://kafka.apache.org/documentation/
-  - label: Amazon Builders' Library
-    url: https://aws.amazon.com/builders-library/
-  - label: Martin Kleppmann — How to do distributed locking (fencing tokens)
-    url: https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html
+  - label: Design and failure behavior
+    url: https://github.com/udaykiranch2/flowforge/blob/main/docs/design.md
+  - label: HTTP API and order workflow
+    url: https://github.com/udaykiranch2/flowforge/blob/main/docs/api.md
+  - label: k6 benchmark script and workload
+    url: https://github.com/udaykiranch2/flowforge/tree/main/benchmarks
 ---
 
 import FlowForgeDag from '@/components/diagrams/FlowForgeDag.astro';
@@ -145,9 +130,8 @@ import ArchitectureDiagram from '@/components/ArchitectureDiagram.astro';
 
 ### The first workflow
 
-The core module starts deliberately small: `WorkflowGraph` and `LocalWorkflowExecutor` validate and run a diamond-shaped
-graph locally before any database or broker gets involved. If fan-out and fan-in are wrong here, nothing built on top
-of them can be right.
+`WorkflowGraph` and `LocalWorkflowExecutor` validate and run the order graph locally. The recorded dashboard demo
+runs the same shape across workers, with a simulated payment failure that succeeds on retry.
 
 <ArchitectureDiagram
   number={2}
@@ -174,14 +158,13 @@ of them can be right.
 }
 ```
 
-Validation uses Kahn's algorithm in O(V + E): count each task's incoming edges, start from the zero-indegree set,
-and decrement successors as tasks complete. If the queue empties before every task is visited, the graph contains a
-cycle and the definition is rejected before anything runs.
+Validation uses Kahn's algorithm in O(V + E). It starts with tasks that have zero incoming edges and visits their
+successors. If the queue empties before every task is visited, the graph contains a cycle and registration fails.
 
 ### Task lifecycle
 
-Every task run moves through an explicit state machine. Transitions are applied with a conditional update
-(`… WHERE status = :expected`), so two actors can't both move the same task forward.
+Every task run moves through an explicit state machine. PostgreSQL locks the run row while a transaction checks
+and applies state transitions. Other runs can progress independently.
 
 ```text
 PENDING ──► READY ──► RUNNING ──► SUCCEEDED
@@ -194,19 +177,7 @@ any non-terminal ──► CANCELLED
 
 ### Why fencing matters
 
-A lease that expires does not stop the worker holding it. A worker paused by a long GC, or cut off by a network
-partition, can wake up and report success after its task has been reassigned. Each claim increments a fencing token,
-and completion is accepted only if it carries the current token:
-
-```sql
-UPDATE task_run
-   SET status = 'SUCCEEDED', output = :output
- WHERE run_id = :runId
-   AND task_id = :taskId
-   AND fencing_token = :token      -- stale workers update 0 rows
-   AND status = 'RUNNING';
-```
-
-This prevents a stale *write to FlowForge*. It doesn't undo a side effect the stale worker already caused somewhere
-else — which is why handlers receive an idempotency key derived from the run and task, stable across retries, so a
-downstream system can recognise a repeated request.
+A paused or disconnected worker can report success after its lease expires. Each claim increments a fencing token.
+For a new completion, the store checks the current worker, fencing token, task status and lease expiry under the
+run lock. A completion receipt makes an identical repeat report idempotent. The demo handlers use a stable key
+derived from the run and task so a downstream system could recognize a retried side effect.

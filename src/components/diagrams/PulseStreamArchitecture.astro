@@ -1,15 +1,15 @@
 ---
-/* Original diagram: PulseStream proposed streaming pipeline. */
+/* PulseStream streaming pipeline. */
 const id = 'ps-arch';
 ---
 
 <svg class="dg" viewBox="0 0 880 380" role="img" aria-labelledby={`${id}-t ${id}-d`}>
-  <title id={`${id}-t`}>PulseStream proposed pipeline</title>
+  <title id={`${id}-t`}>PulseStream streaming pipeline</title>
   <desc id={`${id}-d`}>
     Synthetic producers send events to an ingestion API, which validates them and writes to a Kafka raw-events topic.
     Apache Flink consumes the topic, assigns event-time watermarks, aggregates windows and checkpoints its state. Results
-    go to ClickHouse, alerts go to an alert topic, and late or invalid events go to a side output. Raw events are archived
-    to object storage and can be replayed.
+    and alerts reach ClickHouse and are visible through the analytics API and dashboard. Late or invalid events go to
+    Kafka diagnostic topics. Raw events are archived to SeaweedFS and can be replayed into a named dataset.
   </desc>
   <defs>
     <marker id={`${id}-a`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -41,7 +41,11 @@ const id = 'ps-arch';
 
   <rect class="node" x="734" y="36" width="126" height="56" rx="8"></rect>
   <text class="label" x="797" y="60" text-anchor="middle">ClickHouse</text>
-  <text class="sub" x="797" y="78" text-anchor="middle">aggregates</text>
+  <text class="sub" x="797" y="78" text-anchor="middle">aggregates · alerts</text>
+
+  <rect class="node" x="548" y="36" width="150" height="56" rx="8"></rect>
+  <text class="label" x="623" y="60" text-anchor="middle">Analytics API</text>
+  <text class="sub" x="623" y="78" text-anchor="middle">React dashboard</text>
 
   <rect class="node" x="734" y="150" width="126" height="56" rx="8"></rect>
   <text class="label" x="797" y="174" text-anchor="middle">Alerts</text>
@@ -52,7 +56,7 @@ const id = 'ps-arch';
   <text class="sub" x="797" y="306" text-anchor="middle">side output</text>
 
   <rect class="node-store" x="382" y="290" width="130" height="60" rx="8"></rect>
-  <text class="label" x="447" y="315" text-anchor="middle">Object storage</text>
+  <text class="label" x="447" y="315" text-anchor="middle">SeaweedFS / S3</text>
   <text class="sub" x="447" y="333" text-anchor="middle">raw archive</text>
 
   <path class="edge" d="M160 178 H194" marker-end={`url(#${id}-a)`}></path>
@@ -62,6 +66,8 @@ const id = 'ps-arch';
   <text class="tiny" x="456" y="254">ARCHIVE</text>
 
   <path class="edge" d="M698 140 H716 V64 H732" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M734 48 H700" marker-end={`url(#${id}-a)`}></path>
+  <path class="edge" d="M797 150 V94" marker-end={`url(#${id}-a)`}></path>
   <path class="edge" d="M698 178 H732" marker-end={`url(#${id}-a)`}></path>
   <path class="edge" d="M698 216 H716 V292 H732" marker-end={`url(#${id}-a)`}></path>
 

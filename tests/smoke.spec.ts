@@ -161,22 +161,34 @@ test.describe('interaction', () => {
     }
   });
 
-  test('projects show accurate status, repo links and evidence separation', async ({ page }) => {
-    await page.goto('projects/flowforge/');
-    await expect(page.locator('.status').first()).toHaveText(/In progress/);
-    await expect(page.locator('#results')).toHaveCount(0);
-    await expect(page.locator('#evidence')).toHaveCount(1);
-    await expect(page.getByRole('link', { name: 'Repository' })).toHaveAttribute(
-      'href',
-      'https://github.com/udaykiranch2/flowforge',
-    );
+  test('completed projects link to their code, demos and verification', async ({ page }) => {
+    const projects = [
+      { slug: 'flowforge', demo: 'demo', measured: false },
+      { slug: 'stratadb', demo: 'crash-recovery-demo', measured: true },
+      { slug: 'pulsestream', demo: 'demo', measured: false },
+    ];
+    await page.goto('projects/');
+    await expect(page.locator('.index-row .status')).toHaveText(projects.map(() => 'Status: Completed'));
 
-    for (const slug of ['stratadb', 'pulsestream']) {
+    for (const { slug, demo, measured } of projects) {
       await page.goto(`projects/${slug}/`);
-      await expect(page.locator('.status').first()).toHaveText(/Planned/);
-      await expect(page.locator('#results')).toHaveCount(0);
-      await expect(page.locator('#evidence')).toHaveCount(1);
-      await expect(page.getByText('No public repository yet')).toBeVisible();
+      const repo = `https://github.com/udaykiranch2/${slug}`;
+      await expect(page.locator('.status').first()).toHaveText('Status: Completed');
+      await expect(page.getByRole('link', { name: 'Repository', exact: true })).toHaveAttribute('href', repo);
+      await expect(page.getByRole('link', { name: 'Demo', exact: true })).toHaveAttribute('href', `${repo}#${demo}`);
+      await expect(page.getByRole('link', { name: 'GitHub Actions run' })).toHaveAttribute(
+        'href',
+        new RegExp(`^${repo}/actions/runs/\\d+$`),
+      );
+      await expect(page.locator('#results')).toHaveCount(measured ? 1 : 0);
+      await expect(page.locator('#evidence')).toHaveCount(measured ? 0 : 1);
+
+      if (measured) {
+        await expect(page.locator('#results').getByRole('link', { name: '1,780 ops/s · 1.14 ms' })).toHaveAttribute(
+          'href',
+          /\/benchmarks\/results\/windows-native\.csv#L9$/,
+        );
+      }
     }
   });
 
@@ -209,8 +221,7 @@ test.describe('interaction', () => {
     for (const id of ['flowforge', 'stratadb', 'pulsestream']) {
       await expect(out.getByRole('link', { name: id, exact: true })).toBeVisible();
     }
-    await expect(out).toContainText('[in progress]');
-    await expect(out).toContainText('[planned]');
+    await expect(out.getByText('[completed]', { exact: true })).toHaveCount(3);
 
     await input.fill('rm -rf /');
     await input.press('Enter');
