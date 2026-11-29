@@ -121,7 +121,7 @@ export const education: Education[] = [
 /**
  * Strengths are split by evidence. "Demonstrated" means used in
  * professional work (see experience above). "Learning" means being
- * studied or applied in the planned projects — not yet proven.
+ * studied or applied in personal projects — not yet proven in production.
  */
 export const strengths = {
   demonstrated: [

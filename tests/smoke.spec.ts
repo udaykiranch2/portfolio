@@ -161,8 +161,17 @@ test.describe('interaction', () => {
     }
   });
 
-  test('planned projects show their status and never show results or repo links', async ({ page }) => {
-    for (const slug of ['flowforge', 'stratadb', 'pulsestream']) {
+  test('projects show accurate status, repo links and evidence separation', async ({ page }) => {
+    await page.goto('projects/flowforge/');
+    await expect(page.locator('.status').first()).toHaveText(/In progress/);
+    await expect(page.locator('#results')).toHaveCount(0);
+    await expect(page.locator('#evidence')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Repository' })).toHaveAttribute(
+      'href',
+      'https://github.com/udaykiranch2/flowforge',
+    );
+
+    for (const slug of ['stratadb', 'pulsestream']) {
       await page.goto(`projects/${slug}/`);
       await expect(page.locator('.status').first()).toHaveText(/Planned/);
       await expect(page.locator('#results')).toHaveCount(0);
@@ -200,6 +209,7 @@ test.describe('interaction', () => {
     for (const id of ['flowforge', 'stratadb', 'pulsestream']) {
       await expect(out.getByRole('link', { name: id, exact: true })).toBeVisible();
     }
+    await expect(out).toContainText('[in progress]');
     await expect(out).toContainText('[planned]');
 
     await input.fill('rm -rf /');

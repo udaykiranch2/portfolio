@@ -1,10 +1,10 @@
 ---
-/* Original diagram: FlowForge proposed control and data flow. */
+/* Original diagram: FlowForge control and data flow. */
 const id = 'ff-arch';
 ---
 
 <svg class="dg" viewBox="0 0 880 420" role="img" aria-labelledby={`${id}-t ${id}-d`}>
-  <title id={`${id}-t`}>FlowForge proposed architecture</title>
+  <title id={`${id}-t`}>FlowForge architecture</title>
   <desc id={`${id}-d`}>
     A REST API submits runs to an orchestrator that validates the DAG, schedules ready tasks and enforces a state
     machine. State changes and outbox events commit together in PostgreSQL. An outbox relay publishes task events to

@@ -41,5 +41,11 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // Pre-bundle the contact form's deps at dev-server start. Otherwise Vite discovers
+    // them only when the client:visible island loads, re-optimizes mid-session, and the
+    // page mixes old and new chunks ("jsxDEV is not a function", empty contact form).
+    optimizeDeps: {
+      include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', '@emailjs/browser'],
+    },
   },
 });
