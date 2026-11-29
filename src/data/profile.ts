@@ -2,9 +2,8 @@
  * Verified personal details. Single source for the homepage, about page,
  * footer and structured data.
  *
- * Source of truth: resume "Full Stack Resume.pdf" (July 2026) and the
- * previous portfolio configuration. Do not add anything that is not on
- * one of those, or that has not been confirmed by the owner.
+ * Personal details come from the resume and the prior portfolio.
+ * Professional highlights draw on the owner's work and contribution history.
  */
 
 export interface Link {
@@ -42,9 +41,9 @@ export const profile = {
   location: 'Bengaluru, India',
   statement: 'Building reliable software and distributed systems.',
   intro:
-    'I’m a software engineer in Bengaluru. For the past two years I’ve built a hospital information system with Java, Spring Boot and React — REST APIs, authentication, clinical records and billing workflows used by healthcare facilities in the UAE.',
+    'At Mindstack Solutions, I build the React application and backend services for a multi-tenant hospital information system used by healthcare facilities in the UAE.',
   focus:
-    'I’m now going deeper into backend and distributed systems: durable execution, storage engines and stream processing. This site documents that work honestly — what is planned, what is built, and what has been measured.',
+    'My independent projects explore durable workflows, storage engines and stream processing.',
   email: 'udaykiran.chal2@gmail.com',
   /**
    * Public resume. Intentionally null: the current PDF contains a phone
@@ -79,35 +78,38 @@ export const experience: Role[] = [
     start: '2024-07',
     end: null,
     summary:
-      'Hospital Information System that digitises clinical workflows — patient registration, appointments, EMR, triage, billing and insurance — deployed across multiple healthcare facilities in the UAE.',
+      'I build end-to-end features for a multi-tenant hospital platform used by healthcare facilities in the UAE. I work across the React app and Java/Spring Boot services for patient intake, clinical documentation and billing.',
     highlights: [
-      'Developed and maintained REST APIs for sensitive healthcare data across microservices for user management, patient records, appointments, billing and notifications, with request validation, error handling and role-based access control.',
-      'Implemented JWT authentication with access/refresh token rotation, OTP-based multi-factor authentication, and role- and menu-level permission checks enforced on both frontend and backend.',
-      'Built an AI-assisted consultation note feature: doctor–patient conversations are transcribed and turned into structured clinical notes through an LLM API integrated into the backend, surfaced directly in the EMR form.',
-      'Built the EMR module — vitals, pain assessment, fall-risk scoring, medication reconciliation and allergy recording — with PDF report generation configurable per hospital.',
-      'Designed relational data models and wrote JPQL and native SQL for reporting, aggregation and filtering endpoints across services.',
-      'Contributed to insurance and billing workflows: eligibility checks, prior-authorisation requests, the order-to-invoice lifecycle, and copay and coverage configuration.',
-      'Added centralised exception handling and audit logging across backend services to improve error traceability and support compliance requirements.',
-      'Built reusable React components for clinical dashboards, ICD-10 diagnosis search with autocomplete, time-series patient health trackers and data-entry forms.',
-      'Containerised services with Docker; builds and deployments ran through Bitbucket pipelines across dev and UAT environments.',
+      'Built a reversible Kafka workflow for merging duplicate patient records across appointments, clinical records, billing and insurance, with results tracked for each service.',
+      'Built real-time edit handoffs for consultation notes using Server-Sent Events. Server-side edit leases reject stale autosaves from the previous editor.',
+      'Built a self-service WhatsApp booking channel connected to hospital scheduling. Patients can check live availability, confirm appointments and view their visit history directly in chat.',
+      'Built a two-stage patient registration flow across the React receptionist app and Spring Boot services. Staff can check for duplicates, book with a provisional record and finish registration before check-in.',
+      'Connected clinical follow-up queues to appointment booking, cancellation and completion so staff can see which patients still need outreach or another visit.',
+      'Built configurable registration consent with an auditable status history, and added data-driven PDFs for consultation notes and specialty forms.',
+      'Integrated speech-to-text and LLM drafting so clinicians can turn consultation recordings into structured notes they can review and edit in the electronic medical record.',
+      'Extended authentication and access controls with OTP sign-in for patients with multiple profiles, JWT session handling and role-based permissions. Added audit logging across backend services.',
+      'Reworked revenue reporting so dashboard totals and trends reconcile across partial payments and payer allocations. Added local-time reporting windows and regression tests for rounding and payment allocation.',
+      'Added health checks across services and built a FastAPI status endpoint that brings service availability, tenant database health and deployed build versions into one view for troubleshooting.',
     ],
     stack: [
       'Java',
       'Spring Boot',
       'Spring Data JPA',
       'Spring Security',
+      'Kafka',
       'PostgreSQL',
       'MySQL',
+      'FastAPI',
       'React',
       'TypeScript',
-      'Redux',
+      'Redux Toolkit',
       'Docker',
     ],
   },
 ];
 
 /** Highlights shown on the homepage; the full list lives on /about/. */
-export const homepageHighlightCount = 4;
+export const homepageHighlightCount = 3;
 
 export const education: Education[] = [
   {
@@ -125,18 +127,19 @@ export const education: Education[] = [
  */
 export const strengths = {
   demonstrated: [
-    { area: 'Languages', items: ['Java', 'TypeScript', 'JavaScript', 'SQL'] },
+    { area: 'Languages', items: ['Java', 'TypeScript', 'JavaScript', 'SQL', 'Python'] },
     {
       area: 'Backend',
-      items: ['Spring Boot', 'Spring Data JPA', 'Spring Security', 'REST API design', 'Microservices'],
+      items: ['Spring Boot', 'Spring Data JPA', 'Spring Security', 'FastAPI', 'REST API design'],
     },
+    { area: 'Service integration', items: ['Kafka', 'Server-Sent Events', 'Microservices', 'Service health checks'] },
     { area: 'Data', items: ['PostgreSQL', 'MySQL', 'Relational modelling', 'JPQL / native SQL'] },
     { area: 'Security', items: ['JWT with token rotation', 'OTP multi-factor auth', 'Role-based access control'] },
-    { area: 'Frontend', items: ['React', 'Redux', 'Material UI'] },
+    { area: 'Frontend', items: ['React', 'Redux Toolkit', 'Material UI'] },
     { area: 'Delivery', items: ['Docker', 'CI/CD pipelines', 'Git', 'JUnit', 'Swagger / OpenAPI'] },
   ],
   learning: [
-    { area: 'Distributed systems', items: ['Kafka', 'Transactional outbox', 'Leases and fencing', 'Idempotency'] },
+    { area: 'Distributed systems', items: ['Transactional outbox', 'Leases and fencing', 'Idempotency'] },
     { area: 'Storage internals', items: ['Write-ahead logging', 'LSM trees', 'Java NIO', 'Raft (stretch)'] },
     { area: 'Stream processing', items: ['Apache Flink', 'Event time and watermarks', 'ClickHouse'] },
     { area: 'Performance', items: ['JVM profiling (JFR)', 'JMH', 'k6', 'OpenTelemetry', 'Prometheus'] },

@@ -11,7 +11,7 @@ const resume = resolveResume(profile.resumeUrl);
 
 <BaseLayout
   title="About"
-  description={`About ${profile.name}: full stack developer at Mindstack Solutions building healthcare software with Java, Spring Boot and React, now focused on backend and distributed systems.`}
+  description={`About ${profile.name}, a full stack developer at Mindstack Solutions building patient registration, clinical records and billing workflows with Spring Boot and React.`}
 >
   <div class="wrap">
     <header class="page-head">
@@ -24,16 +24,14 @@ const resume = resolveResume(profile.resumeUrl);
       <h1 class="page-title">About</h1>
       <div class="prose" style="margin-top: var(--space-5)">
         <p>
-          I’m {profile.name}, a software engineer in {profile.location}. Since July 2024 I’ve worked as a full stack
-          developer at Mindstack Solutions on a hospital information system — the software clinics use to register
-          patients, book appointments, record consultations and bill insurers. Most of my work there is in Java and
-          Spring Boot on the backend, and React with TypeScript on the frontend.
+          I’m {profile.name}, a software engineer in {profile.location}. Since July 2024, I’ve worked as a full stack
+          developer at Mindstack Solutions on a multi-tenant hospital information system. I build the React and
+          TypeScript workflows used by reception and clinical staff and the Java and Spring Boot services behind them.
         </p>
         <p>
-          Healthcare software taught me to care about the unglamorous parts: validation, access control, audit trails
-          and data models that stay correct as requirements change. It also made me curious about what sits underneath
-          the services I build — how a queue guarantees delivery, how a database survives a crash, how a stream
-          processor handles events that arrive late.
+          Working with clinical and financial records made validation, access control and traceable changes part
+          of my day-to-day work. It also made me curious about how queues, databases and stream processors behave
+          when a service fails or data arrives late.
         </p>
         <p>
           I built the <a href={url('projects')}>projects</a> on this site to answer those questions. Each case study
